@@ -24,7 +24,7 @@ and both monitor displays. Input is rescaled smoothly outside each band.
 
 The RadioMaster uses CH3 (index 2) for throttle and CH1 (index 0) for steering.
 Motor CAN runs at 1 Mbit/s on configured GPIO5 TX / GPIO4 RX. Motor IDs are
-1/3 left, 2/4 right. Speed requests are limited to 5,000 ERPM (about 0.485 m/s with the configured
+1/3 left, 2/4 right. Speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).
 
 ## Enabling motion
