@@ -28,7 +28,8 @@ inline constexpr uint16_t    SBUS_CHANNEL_MIN = 172;
 inline constexpr uint16_t    SBUS_CHANNEL_MID = 992;
 inline constexpr uint16_t    SBUS_CHANNEL_MAX = 1811;
 // Provisional neutral tolerance in raw SBUS counts; verify with the receiver.
-inline constexpr int32_t     SBUS_THROTTLE_DEADBAND = 120;
+// Approximately 20% of centre-to-end travel (819-820 raw SBUS counts).
+inline constexpr int32_t     SBUS_THROTTLE_DEADBAND = 164;
 inline constexpr int32_t     SBUS_STEERING_DEADBAND = 60;
 // Positive steering requests a right turn. Change to -1 if the axis is reversed.
 inline constexpr int        SBUS_STEERING_SIGN = 1;

@@ -16,7 +16,8 @@ motor commands. Uploading replaces the driving application; restore it with
 `pio run -e esp32-c6-devkitm-1 -t upload` before driving. Exit with Control+C.
 Neutral uses the current configured midpoint/deadband; this test does not
 automatically calibrate or change them.
-Throttle neutral is 992 ±120 counts (872 through 1112 inclusive).
+Throttle neutral is 992 ±164 counts (828 through 1156 inclusive), approximately
+±20% of centre-to-end stick travel.
 Steering neutral remains 992 ±60 counts (932 through 1052 inclusive).
 These bands produce zero input and are shared by arming, failsafe recovery
 and both monitor displays. Input is rescaled smoothly outside each band.
