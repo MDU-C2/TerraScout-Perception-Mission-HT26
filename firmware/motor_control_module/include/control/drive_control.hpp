@@ -79,7 +79,7 @@ private:
   DriveMode previous_ = DriveMode::DISABLED;
 };
 const char * mode_name(DriveMode mode);
-double sbus_to_wheel_velocity(uint16_t value);
+double sbus_to_wheel_velocity(uint16_t value, int32_t deadband);
 bool send_drive(Can & can, double left_velocity_rad_s, double right_velocity_rad_s,
                 SendFailure & first_failure);
 // Physical motor ERPM: clamps both sides, but does not invert either side.

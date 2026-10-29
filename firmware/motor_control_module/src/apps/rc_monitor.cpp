@@ -35,8 +35,8 @@ extern "C" void app_main()
         const char *mode = sw < 600 ? "DISABLED" : sw < 1400 ? "MANUAL" :
                            sw < 2000 ? "AUTO" : "INVALID";
         const bool neutral =
-            std::abs(static_cast<int>(throttle) - config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND &&
-            std::abs(static_cast<int>(steering) - config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND;
+            std::abs(static_cast<int>(throttle) - config::SBUS_CHANNEL_MID) <= config::SBUS_THROTTLE_DEADBAND &&
+            std::abs(static_cast<int>(steering) - config::SBUS_CHANNEL_MID) <= config::SBUS_STEERING_DEADBAND;
         std::printf("RADIO: %s | Throttle=%u Steering=%u | Mode=%s (%u) | Neutral=%s | Lost=%u\n",
                     latest.failsafe ? "FAILSAFE" : latest.frame_lost ? "FRAME LOST" : "OK",
                     throttle, steering, mode, sw, neutral ? "YES" : "NO",

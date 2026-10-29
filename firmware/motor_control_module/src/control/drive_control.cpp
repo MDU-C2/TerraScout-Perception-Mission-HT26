@@ -47,8 +47,8 @@ ControllerInput ControllerInputFilter::update(const ControllerInput & input)
         sw >= config::SBUS_CHANNEL_MIN && sw < 600 &&
         throttle >= config::SBUS_CHANNEL_MIN && throttle <= config::SBUS_CHANNEL_MAX &&
         steering >= config::SBUS_CHANNEL_MIN && steering <= config::SBUS_CHANNEL_MAX &&
-        std::abs(int(throttle)-config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND &&
-        std::abs(int(steering)-config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND) {
+        std::abs(int(throttle)-config::SBUS_CHANNEL_MID) <= config::SBUS_THROTTLE_DEADBAND &&
+        std::abs(int(steering)-config::SBUS_CHANNEL_MID) <= config::SBUS_STEERING_DEADBAND) {
       failsafe_latched_ = false;
     }
   }
@@ -76,28 +76,33 @@ WheelVelocities ManualRamp::update(WheelVelocities target, double elapsed_s)
   return current_;
 }
 
-double sbus_to_wheel_velocity(uint16_t value)
+double sbus_to_wheel_velocity(uint16_t value, int32_t deadband)
 {
   static_assert(config::SBUS_CHANNEL_MIN < config::SBUS_CHANNEL_MID &&
                 config::SBUS_CHANNEL_MID < config::SBUS_CHANNEL_MAX);
-  static_assert(config::SBUS_DEADBAND >= 0 &&
-                config::SBUS_DEADBAND < config::SBUS_CHANNEL_MID - config::SBUS_CHANNEL_MIN &&
-                config::SBUS_DEADBAND < config::SBUS_CHANNEL_MAX - config::SBUS_CHANNEL_MID);
+  static_assert(config::SBUS_THROTTLE_DEADBAND >= 0 &&
+                config::SBUS_STEERING_DEADBAND >= 0);
+  static_assert(config::SBUS_THROTTLE_DEADBAND < config::SBUS_CHANNEL_MID - config::SBUS_CHANNEL_MIN &&
+                config::SBUS_THROTTLE_DEADBAND < config::SBUS_CHANNEL_MAX - config::SBUS_CHANNEL_MID);
+  static_assert(config::SBUS_STEERING_DEADBAND < config::SBUS_CHANNEL_MID - config::SBUS_CHANNEL_MIN &&
+                config::SBUS_STEERING_DEADBAND < config::SBUS_CHANNEL_MAX - config::SBUS_CHANNEL_MID);
+  if (deadband < 0 || deadband >= config::SBUS_CHANNEL_MID-config::SBUS_CHANNEL_MIN ||
+      deadband >= config::SBUS_CHANNEL_MAX-config::SBUS_CHANNEL_MID) return 0.0;
   if (value < config::SBUS_CHANNEL_MIN || value > config::SBUS_CHANNEL_MAX) {
     return 0.0;
   }
   const int32_t centered = static_cast<int32_t>(value) - config::SBUS_CHANNEL_MID;
-  if (std::abs(centered) <= config::SBUS_DEADBAND) {
+  if (std::abs(centered) <= deadband) {
     return 0.0;
   }
   const int32_t span = centered >= 0 ?
     config::SBUS_CHANNEL_MAX - config::SBUS_CHANNEL_MID :
     config::SBUS_CHANNEL_MID - config::SBUS_CHANNEL_MIN;
   // Rescale outside the deadband so there is no jump at its edge.
-  const int32_t adjusted = centered > 0 ? centered - config::SBUS_DEADBAND :
-                                          centered + config::SBUS_DEADBAND;
+  const int32_t adjusted = centered > 0 ? centered - deadband :
+                                          centered + deadband;
   return std::clamp(
-    static_cast<double>(adjusted) / (span - config::SBUS_DEADBAND) * MAX_WHEEL_VELOCITY_RAD_S,
+    static_cast<double>(adjusted) / (span - deadband) * MAX_WHEEL_VELOCITY_RAD_S,
     -MAX_WHEEL_VELOCITY_RAD_S, MAX_WHEEL_VELOCITY_RAD_S);
 }
 
@@ -110,8 +115,8 @@ bool manual_wheel_velocities(uint16_t throttle, uint16_t steering,
       steering < config::SBUS_CHANNEL_MIN || steering > config::SBUS_CHANNEL_MAX) {
     return false;
   }
-  const double forward = sbus_to_wheel_velocity(throttle);
-  const double turn = sbus_to_wheel_velocity(steering) * config::SBUS_STEERING_SIGN;
+  const double forward = sbus_to_wheel_velocity(throttle, config::SBUS_THROTTLE_DEADBAND);
+  const double turn = sbus_to_wheel_velocity(steering, config::SBUS_STEERING_DEADBAND) * config::SBUS_STEERING_SIGN;
   double left = forward + turn;
   double right = forward - turn;
   // Scale both sides together to keep their ratio within the existing limit.
@@ -182,8 +187,8 @@ DriveMode DriveEnableGate::update(const ControllerInput & input)
     enabled_ = sw >= config::SBUS_CHANNEL_MIN && sw < 600 &&
       throttle >= config::SBUS_CHANNEL_MIN && throttle <= config::SBUS_CHANNEL_MAX &&
       steering >= config::SBUS_CHANNEL_MIN && steering <= config::SBUS_CHANNEL_MAX &&
-      std::abs(int(throttle) - int(config::SBUS_CHANNEL_MID)) <= config::SBUS_DEADBAND &&
-      std::abs(int(steering) - int(config::SBUS_CHANNEL_MID)) <= config::SBUS_DEADBAND;
+      std::abs(int(throttle) - int(config::SBUS_CHANNEL_MID)) <= config::SBUS_THROTTLE_DEADBAND &&
+      std::abs(int(steering) - int(config::SBUS_CHANNEL_MID)) <= config::SBUS_STEERING_DEADBAND;
   } else if (previous_ == DriveMode::MANUAL && requested == DriveMode::AUTONOMOUS) {
     enabled_ = false;
   }

@@ -287,8 +287,8 @@ void control_task(void *)
         now_us >= controller.received_at_us &&
         now_us - controller.received_at_us < config::CONTROLLER_INPUT_TIMEOUT_US;
       const bool neutral =
-        std::abs(static_cast<int>(throttle) - config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND &&
-        std::abs(static_cast<int>(steering) - config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND;
+        std::abs(static_cast<int>(throttle) - config::SBUS_CHANNEL_MID) <= config::SBUS_THROTTLE_DEADBAND &&
+        std::abs(static_cast<int>(steering) - config::SBUS_CHANNEL_MID) <= config::SBUS_STEERING_DEADBAND;
       const char *reason = !radio_ok ? "RADIO LOST/FAILSAFE" : can.isBusOff() ? "CAN BUS OFF" :
         !send_succeeded ? "CAN SEND FAILED" : motor_fault ? "MOTOR FEEDBACK/FAULT" :
         battery_fault ? "BATTERY" : mode != DriveMode::DISABLED ? "ENABLED" :

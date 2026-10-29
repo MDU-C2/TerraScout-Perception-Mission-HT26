@@ -228,8 +228,8 @@ int main() {
     WheelVelocities wheels;
     assert(manual_wheel_velocities(mid,mid,wheels));
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
-    assert(manual_wheel_velocities(mid+config::SBUS_DEADBAND,
-                                   mid-config::SBUS_DEADBAND,wheels));
+    assert(manual_wheel_velocities(mid+config::SBUS_STEERING_DEADBAND,
+                                   mid-config::SBUS_STEERING_DEADBAND,wheels));
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
     assert(manual_wheel_velocities(max,mid,wheels));
     assert(wheels.left_rad_s>0 && wheels.left_rad_s==wheels.right_rad_s);
@@ -247,7 +247,27 @@ int main() {
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
     assert(!manual_wheel_velocities(max,max+1,wheels));
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
-    assert(sbus_to_wheel_velocity(mid+config::SBUS_DEADBAND+1)>0);
+    assert(sbus_to_wheel_velocity(mid+config::SBUS_STEERING_DEADBAND+1, config::SBUS_STEERING_DEADBAND)>0);
+    // Throttle has a wider neutral band; steering retains its existing response.
+    for (const int sign : {-1,1}) {
+        const auto boundary=mid+sign*config::SBUS_THROTTLE_DEADBAND;
+        assert(manual_wheel_velocities(boundary,mid,wheels));
+        assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
+        assert(manual_wheel_velocities(boundary+sign,mid,wheels));
+        assert(wheels.left_rad_s*sign>0 && wheels.right_rad_s*sign>0);
+    }
+    assert(manual_wheel_velocities(mid+config::SBUS_THROTTLE_DEADBAND,mid,wheels));
+    assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
+    assert(manual_wheel_velocities(mid,mid+config::SBUS_STEERING_DEADBAND+1,wheels));
+    assert(wheels.left_rad_s!=0 && wheels.right_rad_s!=0);
+    DriveEnableGate wider_gate;
+    rc.frame.channels[config::SBUS_MODE_CHANNEL]=172;
+    rc.frame.channels[config::SBUS_THROTTLE_CHANNEL]=mid+config::SBUS_THROTTLE_DEADBAND;
+    rc.frame.channels[config::SBUS_STEERING_CHANNEL]=mid;
+    rc.received_at_us=test_now;
+    wider_gate.update(rc);
+    rc.frame.channels[config::SBUS_MODE_CHANNEL]=992;
+    assert(wider_gate.update(rc)==DriveMode::MANUAL);
     // Forward throttle produces matching wheel directions after motor inversion.
     assert(manual_wheel_velocities(max,mid,wheels));
     can.sent.clear();
