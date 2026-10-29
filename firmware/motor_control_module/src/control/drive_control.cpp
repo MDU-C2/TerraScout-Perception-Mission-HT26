@@ -29,6 +29,33 @@ int32_t velocity_to_erpm(double velocity_rad_s, bool negate)
 
 }  // namespace
 
+ControllerInput ControllerInputFilter::update(const ControllerInput & input)
+{
+  if (input.frame.failsafe) {
+    failsafe_latched_ = true;
+    last_ = input;
+  } else if (input.frame.valid && input.frame.frame_lost) {
+    ++ignored_lost_frames_;
+    // Keep the original last-good timestamp, including during repeated losses.
+  } else {
+    last_ = input;
+    const auto &channels = input.frame.channels;
+    const auto sw = channels[config::SBUS_MODE_CHANNEL];
+    const auto throttle = channels[config::SBUS_THROTTLE_CHANNEL];
+    const auto steering = channels[config::SBUS_STEERING_CHANNEL];
+    if (input.frame.valid && !input.frame.frame_lost && input.received_at_us > 0 &&
+        sw >= config::SBUS_CHANNEL_MIN && sw < 600 &&
+        throttle >= config::SBUS_CHANNEL_MIN && throttle <= config::SBUS_CHANNEL_MAX &&
+        steering >= config::SBUS_CHANNEL_MIN && steering <= config::SBUS_CHANNEL_MAX &&
+        std::abs(int(throttle)-config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND &&
+        std::abs(int(steering)-config::SBUS_CHANNEL_MID) <= config::SBUS_DEADBAND) {
+      failsafe_latched_ = false;
+    }
+  }
+  last_.frame.failsafe = failsafe_latched_;
+  return last_;
+}
+
 WheelVelocities ManualRamp::update(WheelVelocities target, double elapsed_s)
 {
   static_assert(config::MANUAL_RAMP_SECONDS > 0.0);

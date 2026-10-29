@@ -60,26 +60,29 @@ void sbus_task(void *)
   Sbus sbus(config::SBUS_UART, config::SBUS_RX_PIN);
   SbusFrame frame{};
   ControllerInput input;
+  ControllerInputFilter input_filter;
   int64_t last_radio_log_us = 0;
   while (true) {
     if (sbus.read(frame, pdMS_TO_TICKS(100))) {
       input.frame = frame;
       input.received_at_us = sbus.last_frame_time_us();
-      xQueueOverwrite(rc_input_queue, &input);
+      const ControllerInput filtered = input_filter.update(input);
+      xQueueOverwrite(rc_input_queue, &filtered);
     }
     const int64_t now = esp_timer_get_time();
     if (now - last_radio_log_us >= 1000000) {
       last_radio_log_us = now;
       ESP_LOGI("SBUS", "ch1=%u ch2=%u ch3=%u ch4=%u ch5=%u ch6=%u ch7=%u ch8=%u "
         "ch9=%u ch10=%u ch11=%u ch12=%u ch13=%u ch14=%u ch15=%u ch16=%u "
-        "valid=%d lost=%d failsafe=%d age_us=%lld good=%lu bad=%lu",
+        "valid=%d lost=%d failsafe=%d age_us=%lld good=%lu bad=%lu ignored_lost=%lu",
         frame.channels[0], frame.channels[1], frame.channels[2], frame.channels[3],
         frame.channels[4], frame.channels[5], frame.channels[6], frame.channels[7],
         frame.channels[8], frame.channels[9], frame.channels[10], frame.channels[11],
         frame.channels[12], frame.channels[13], frame.channels[14], frame.channels[15],
         frame.valid, frame.frame_lost, frame.failsafe,
         static_cast<long long>(sbus.last_frame_time_us() > 0 ? now-sbus.last_frame_time_us() : -1),
-        static_cast<unsigned long>(sbus.good_frames()), static_cast<unsigned long>(sbus.bad_windows()));
+        static_cast<unsigned long>(sbus.good_frames()), static_cast<unsigned long>(sbus.bad_windows()),
+        static_cast<unsigned long>(input_filter.ignored_lost_frames()));
     }
   }
 }

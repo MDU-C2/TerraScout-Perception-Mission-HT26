@@ -18,6 +18,18 @@ struct ControllerInput
   int64_t received_at_us = 0;
 };
 
+// Task-local receiver filter. A lost frame cannot replace the last good
+// command or renew its age. Explicit failsafe stays latched until OFF/neutral.
+class ControllerInputFilter {
+public:
+  ControllerInput update(const ControllerInput & input);
+  uint32_t ignored_lost_frames() const { return ignored_lost_frames_; }
+private:
+  ControllerInput last_{};
+  bool failsafe_latched_ = false;
+  uint32_t ignored_lost_frames_ = 0;
+};
+
 struct NucInput
 {
   // Signed motor-rotor electrical RPM, already in physical motor direction.

@@ -142,6 +142,71 @@ int main() {
     test_now=202000;rc.received_at_us=202000;
     assert(gate.update(rc)==DriveMode::DISABLED); // reconnect does not rearm
 
+    // Receiver filtering is independent of CAN and does not change stop ramps.
+    ControllerInputFilter filter;
+    DriveEnableGate filtered_gate;
+    ControllerInput sample{};
+    sample.frame.valid=true;
+    sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=config::SBUS_CHANNEL_MID;
+    sample.frame.channels[config::SBUS_STEERING_CHANNEL]=config::SBUS_CHANNEL_MID;
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=172;
+    sample.received_at_us=test_now=1000;
+    auto filtered=filter.update(sample);
+    assert(filtered_gate.update(filtered)==DriveMode::DISABLED);
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=992;
+    sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=1500;
+    sample.received_at_us=test_now=2000;
+    filtered=filter.update(sample);
+    assert(filtered_gate.update(filtered)==DriveMode::MANUAL);
+    sample.frame.frame_lost=true;
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=1811;
+    sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=172;
+    for(int i=1;i<=20;++i) {
+        sample.received_at_us=test_now=2000+i*9000;
+        filtered=filter.update(sample);
+        assert(filtered.received_at_us==2000);
+        assert(filtered.frame.channels[config::SBUS_THROTTLE_CHANNEL]==1500);
+        assert(filtered.frame.channels[config::SBUS_MODE_CHANNEL]==992);
+        assert(filtered_gate.update(filtered)==DriveMode::MANUAL);
+    }
+    assert(filter.ignored_lost_frames()==20);
+    test_now=2000+config::CONTROLLER_INPUT_TIMEOUT_US-1;
+    assert(filtered_gate.update(filtered)==DriveMode::MANUAL);
+    ++test_now;
+    assert(filtered_gate.update(filtered)==DriveMode::DISABLED); // exact age boundary
+    sample.frame.frame_lost=false;
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=992;
+    sample.received_at_us=++test_now;
+    filtered=filter.update(sample);
+    assert(filtered_gate.update(filtered)==DriveMode::DISABLED); // no automatic resume
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=172;
+    sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=config::SBUS_CHANNEL_MID;
+    sample.received_at_us=++test_now;
+    filtered_gate.update(filter.update(sample));
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=992;
+    sample.received_at_us=++test_now;
+    assert(filtered_gate.update(filter.update(sample))==DriveMode::MANUAL);
+    // Recovery before the timeout leaves driving enabled.
+    sample.frame.frame_lost=true;
+    sample.received_at_us=++test_now;
+    assert(filtered_gate.update(filter.update(sample))==DriveMode::MANUAL);
+    sample.frame.frame_lost=false;
+    sample.received_at_us=++test_now;
+    assert(filtered_gate.update(filter.update(sample))==DriveMode::MANUAL);
+    // Failsafe wins even if lost is also set, and cannot be hidden by a newer frame.
+    sample.frame.frame_lost=true; sample.frame.failsafe=true;
+    sample.received_at_us=++test_now;
+    assert(filtered_gate.update(filter.update(sample))==DriveMode::DISABLED);
+    sample.frame.frame_lost=false; sample.frame.failsafe=false;
+    sample.received_at_us=++test_now;
+    assert(filter.update(sample).frame.failsafe);
+    sample.frame.channels[config::SBUS_MODE_CHANNEL]=172;
+    sample.received_at_us=++test_now;
+    assert(!filter.update(sample).frame.failsafe); // good OFF/neutral clears latch
+    ControllerInputFilter no_good;
+    sample.frame.frame_lost=true;
+    assert(no_good.update(sample).received_at_us==0); // loss before first good frame
+
     const auto mid=config::SBUS_CHANNEL_MID;
     const auto min=config::SBUS_CHANNEL_MIN;
     const auto max=config::SBUS_CHANNEL_MAX;

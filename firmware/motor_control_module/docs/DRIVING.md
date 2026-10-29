@@ -110,3 +110,26 @@ CAN, UART and the SBUS receiver live together in `src/drivers/`, with their
 headers in `include/drivers/`. SBUS owns both receiver UART setup and frame
 decoding. Application/control/protocol files remain outside that folder.
 CMake lists the source files explicitly for the driving and monitor builds.
+
+## Step 1: tolerate isolated receiver lost frames
+
+The driving application ignores inputs from a valid SBUS frame marked lost and
+keeps the last good command with its original timestamp. Good input must resume
+within the existing 200 ms timeout, checked every 50 ms control iteration.
+Repeated lost frames never renew this timeout. The SBUS log includes a cumulative
+`ignored_lost` count; this can rise without a mode change for isolated losses.
+
+An explicit failsafe still disarms and requests zero immediately. It is latched
+until a valid SB OFF/neutral frame so that a newer queue entry cannot hide the
+failsafe. Sustained input loss still disarms and requests zero immediately at
+timeout, with disable/neutral required before rearming. No stopping ramp or CAN
+recovery change is included in this step. Ignoring a lost frame briefly retains
+the previous motion request; this is not measured stopping-distance protection.
+
+Raised-wheel test: upload the normal application, enable terminal logging, check
+OFF/neutral and healthy motor feedback, then use small manual commands. An
+isolated lost frame should increment `ignored_lost` without disarming. A failsafe
+or no good frame for 200 ms should still disarm; restoring radio alone must not
+resume motion. Turning off the transmitter commonly exercises explicit failsafe,
+so it need not exercise the timeout path. Keep the speed configuration unchanged
+for comparison, but use only a small throttle input during validation.

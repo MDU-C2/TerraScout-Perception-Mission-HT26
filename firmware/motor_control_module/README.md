@@ -57,7 +57,8 @@ of Git. `sdkconfig.defaults` and the tracked normal sdkconfig are intentional.
 receiver deadband, and timeouts. Speed is electrical RPM, not wheel RPM.
 Battery integration is optional, disabled, and has unset GPIOs until verified.
 
-Known investigations remain: intermittent CAN TX timeouts; immediate disarming
-on a lost-frame flag; battery sequence/CRC verification with real captures; and
+Known investigations remain: intermittent CAN TX timeouts; hardware validation
+of isolated-frame-loss filtering and sustained-loss stopping; battery sequence/CRC
+verification with real captures; and
 the 4 MB versus 2 MB build configuration warning. Folder cleanup fixes none of
 these. Verify motor watchdogs and real stopping behaviour before ground tests.
