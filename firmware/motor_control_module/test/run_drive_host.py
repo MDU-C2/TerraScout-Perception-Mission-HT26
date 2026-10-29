@@ -8,10 +8,12 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="terrascout-drive-") as directory:
     tmp = Path(directory)
-    for name in ("drive_control.hpp", "motor_interface.hpp", "config.h", "nuc_protocol.hpp", "bms_interface.hpp"):
-        shutil.copy(root / "include" / name, tmp / name)
-    for name in ("drive_control.cpp", "motor_interface.cpp"):
-        shutil.copy(root / "src" / name, tmp / name)
+    for name in ("drive_control.hpp", "cubemars_protocol.hpp", "config.h", "nuc_protocol.hpp", "bms_interface.hpp"):
+        subfolder = "control" if name == "drive_control.hpp" else "protocols" if name != "config.h" else ""
+        shutil.copy(root / "include" / subfolder / name, tmp / name)
+    for name in ("drive_control.cpp", "cubemars_protocol.cpp"):
+        subfolder = "control" if name == "drive_control.cpp" else "protocols"
+        shutil.copy(root / "src" / subfolder / name, tmp / name)
     (tmp / "driver").mkdir()
     (tmp / "driver/gpio.h").write_text("""#pragma once
 using gpio_num_t=int;
@@ -190,11 +192,11 @@ int main() {
 ''')
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
                     "-Werror", "-Wno-unused-variable", "-I", str(tmp),
-                    str(tmp / "drive_control.cpp"), str(tmp / "motor_interface.cpp"),
+                    str(tmp / "drive_control.cpp"), str(tmp / "cubemars_protocol.cpp"),
                     str(tmp / "test.cpp"), "-o", str(tmp / "test")], check=True)
     subprocess.run([str(tmp / "test")], check=True)
     # Compile the actual application entry point against the same host API stubs.
-    shutil.copy(root / "src/main.cpp", tmp / "main.cpp")
+    shutil.copy(root / "src/apps/vehicle_main.cpp", tmp / "main.cpp")
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-I", str(tmp),
                     "-fsyntax-only", str(tmp / "main.cpp")], check=True)
 print("Drive host tests passed")

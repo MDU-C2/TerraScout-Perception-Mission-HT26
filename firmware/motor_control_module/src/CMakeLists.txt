@@ -1,14 +1,21 @@
-# This file was automatically generated for projects
-# without default 'CMakeLists.txt' file.
-
+# Select exactly one application entry point for each firmware environment.
 if(RC_MONITOR_BUILD)
-    set(app_sources sbus.cpp rc_monitor.cpp)
+    set(app_sources drivers/sbus.cpp apps/rc_monitor.cpp)
 elseif(BMS_MONITOR_BUILD)
-    set(app_sources can.cpp bms_interface.cpp bms_monitor.cpp)
+    set(app_sources drivers/can.cpp protocols/bms_interface.cpp apps/bms_monitor.cpp)
 else()
-    FILE(GLOB_RECURSE app_sources ${CMAKE_SOURCE_DIR}/src/*.*)
-    list(FILTER app_sources EXCLUDE REGEX "/bms_monitor\\.cpp$")
-    list(FILTER app_sources EXCLUDE REGEX "/rc_monitor\\.cpp$")
+    set(app_sources
+        apps/vehicle_main.cpp
+        drivers/can.cpp
+        drivers/uart.cpp
+        drivers/sbus.cpp
+        protocols/cubemars_protocol.cpp
+        control/drive_control.cpp
+        protocols/nuc_protocol.cpp
+        protocols/bms_interface.cpp
+    )
 endif()
 
-idf_component_register(SRCS ${app_sources} INCLUDE_DIRS "../include")
+idf_component_register(SRCS ${app_sources}
+    INCLUDE_DIRS "../include" "../include/drivers"
+                 "../include/protocols" "../include/control")

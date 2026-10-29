@@ -12,7 +12,6 @@ namespace config {
 inline constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_5;
 inline constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_4;
 inline constexpr uint32_t   CAN_BITRATE = 1000000;
-inline constexpr uint32_t   MOTOR_COMMAND = 3;
 inline constexpr int64_t    CAN_SEND_FAILURE_TIMEOUT_US = 1000000;
 inline constexpr int64_t    MOTOR_FEEDBACK_TIMEOUT_US = 500000;
 

@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "can.hpp"
+#include "cubemars_protocol.hpp"
 #include "bms_interface.hpp"
 #include "drive_control.hpp"
 #include "esp_log.h"
@@ -157,11 +158,12 @@ void control_task(void *)
     // Bounded draining keeps bus traffic from monopolizing the control task.
     Can::Frame feedback;
     for (unsigned n = 0; n < 32 && can.receive(feedback, 0) == ESP_OK; ++n) {
-      if (!feedback.extended || feedback.rtr || feedback.dlc != 8) continue;
+      cubemars::Telemetry telemetry;
+      if (!cubemars::decode_telemetry(feedback, telemetry)) continue;
       for (unsigned i = 0; i < 4; ++i) {
-        if (feedback.id == ((0x29U << 8) | motor_ids[i])) {
+        if (telemetry.motor_id == motor_ids[i]) {
           motor_received[i] = check_us;
-          motor_errors[i] = feedback.data[7];
+          motor_errors[i] = telemetry.error_code;
         }
       }
     }
@@ -264,9 +266,9 @@ void control_task(void *)
         controller.frame.frame_lost, controller.frame.failsafe, battery_fault, can.isBusOff());
       if (mode == DriveMode::DISABLED) {
         for (unsigned i=0; i<4; ++i) {
-          ESP_LOGW("DRIVE", "Motor %u feedback_age_us=%lld fault_byte=0x%02X",
+          ESP_LOGW("DRIVE", "Motor %u feedback_age_us=%lld fault_byte=0x%02X (%s)",
             motor_ids[i], static_cast<long long>(motor_received[i] > 0 ? now_us-motor_received[i] : -1),
-            motor_errors[i]);
+            motor_errors[i], cubemars::describe_error(motor_errors[i]));
         }
       }
     }

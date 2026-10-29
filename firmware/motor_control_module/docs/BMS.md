@@ -2,7 +2,7 @@
 
 ## Run the dedicated USB monitor
 
-From this firmware directory, use PlatformIO's `bms-monitor` environment:
+From the firmware project directory (`firmware/motor_control_module`), use PlatformIO's `bms-monitor` environment:
 
 ```sh
 ~/.platformio/penv/bin/pio device list
@@ -23,7 +23,7 @@ CAN reception can still acknowledge traffic; this is not listen-only mode.
 Output includes raw timestamped frames, Updated/CRC OK, CrcMismatch or Rejected,
 cell voltages, and Missing/Fresh/Stale once per second. Save the raw frames if
 CRC or sequence checks fail. A CRC match checks the implemented coverage only;
-compare readings with the battery app. Full ESP32 build remains to be verified.
+compare readings with the battery app. A successful firmware build does not establish battery hardware compatibility.
 
 `bms_interface.hpp/.cpp` is the single firmware BMS decoder. The duplicate
 `bms.hpp/.cpp` implementation has been removed; both the battery task and
@@ -102,7 +102,7 @@ Initialize and stop the buses from application code. Keep one receive consumer
 per bus; do not attach this receiver to a motor bus already consumed elsewhere.
 For a shared bus, use one dispatcher instead of competing receive consumers.
 
-The existing source glob includes `bms_interface.cpp`. Normal driving now has
+The explicit CMake source lists include `protocols/bms_interface.cpp`. Normal driving now has
 an optional separate-bus battery task, disabled by default with both GPIOs
 unset. See [DRIVING.md](DRIVING.md) before enabling it. ESP32 build and hardware
 verification are still required.

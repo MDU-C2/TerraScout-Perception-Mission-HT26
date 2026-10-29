@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "esp_timer.h"
-#include "motor_interface.hpp"
+#include "cubemars_protocol.hpp"
 
 namespace {
 
@@ -178,7 +178,7 @@ bool send_drive_erpm(
   bool send_failed = false;
 
   for (size_t i = 0; i < 4; ++i) {
-    const esp_err_t error = can.send(encode_rpm(ids[i], erpms[i]), 0);
+    const esp_err_t error = can.send(cubemars::encode_erpm(ids[i], erpms[i]), 0);
     if (error == ESP_OK) {
       continue;
     }

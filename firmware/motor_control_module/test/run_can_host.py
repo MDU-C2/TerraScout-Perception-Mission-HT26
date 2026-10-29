@@ -8,8 +8,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="terrascout-can-") as directory:
     tmp = Path(directory)
-    shutil.copy(root / "include/can.hpp", tmp / "can.hpp")
-    shutil.copy(root / "src/can.cpp", tmp / "can.cpp")
+    shutil.copy(root / "include/drivers/can.hpp", tmp / "can.hpp")
+    shutil.copy(root / "src/drivers/can.cpp", tmp / "can.cpp")
     (tmp / "mock.hpp").write_text(r'''#pragma once
 #include <cstdint>
 #include <cstddef>

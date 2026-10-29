@@ -49,7 +49,7 @@ Use the ESP32 native USB port for the serial monitor.
 
 ## Separate battery bus
 
-Battery support is prepared in main.cpp but `BATTERY_CAN_ENABLED` defaults to
+Battery support is prepared in `src/apps/vehicle_main.cpp` but `BATTERY_CAN_ENABLED` defaults to
 false. No battery protection is active in that configuration. Both battery GPIOs
 are deliberately unset (-1). Confirm suitable board pins, wiring, transceiver,
 termination and the second CAN-controller availability before enabling it.
@@ -62,7 +62,7 @@ CRC coverage and real battery compatibility still require capture validation.
 
 ## Host checks
 
-From this firmware folder:
+From the firmware project directory (`firmware/motor_control_module`):
 
 ```sh
 python3 test/run_can_host.py
@@ -103,3 +103,10 @@ cumulative bus errors and dropped RX frames. Save two consecutive snapshots.
 Healthy motor feedback proves RX traffic; it does not prove successful TX.
 These diagnostics do not change speed, retry policy or automatically restart
 CAN. Keep SB OFF while investigating persistent transmission failures.
+
+## Driver files
+
+CAN, UART and the SBUS receiver live together in `src/drivers/`, with their
+headers in `include/drivers/`. SBUS owns both receiver UART setup and frame
+decoding. Application/control/protocol files remain outside that folder.
+CMake lists the source files explicitly for the driving and monitor builds.

@@ -12,7 +12,7 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="terrascout-bms-") as directory:
     tmp = Path(directory)
-    shutil.copy(root / "include/bms_interface.hpp", tmp / "bms_interface.hpp")
+    shutil.copy(root / "include/protocols/bms_interface.hpp", tmp / "bms_interface.hpp")
     (tmp / "can.hpp").write_text("""#pragma once
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +26,7 @@ int receive(Frame&, uint32_t) { return 3; }
 """)
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall",
                     "-Wextra", "-Werror", "-I", str(tmp),
-                    str(root / "src/bms_interface.cpp"),
+                    str(root / "src/protocols/bms_interface.cpp"),
                     str(root / "test/bms_host.cpp"), "-o", str(tmp / "test")], check=True)
     subprocess.run([str(tmp / "test")], check=True)
 print("BMS host tests passed")
