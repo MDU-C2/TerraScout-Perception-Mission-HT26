@@ -40,8 +40,14 @@ Motor CAN runs at 1 Mbit/s on configured GPIO5 TX / GPIO4 RX. Motor IDs are
 
 Motor commands are nonblocking. A driver-enqueued frame is not proof that a
 motor received or executed it. CAN slots are retained until their exact TX-done
-callback; if a driver fails to complete a frame, that slot stays unavailable
-rather than being overwritten. Verify bus-off behavior on the actual ESP-IDF.
+callback. On bus-off or persistent send failure (1 second), the control task
+blocks driving and recreates the CAN node. Pending commands and received frames
+are discarded only after the old driver is deleted; this also reclaims slots
+whose completion callbacks were lost. Restart attempts are limited to once per
+second. A failed restart leaves driving blocked and is retried after persistent
+send failures. Fresh feedback from all four motors and SB OFF with neutral
+sticks are required before selecting MANUAL again. Reconnecting CAN must not
+resume motion automatically. Hardware verification of this recovery is pending.
 Controller command watchdogs and independent emergency stopping remain required;
 zero ERPM is not torque disable. The control loop runs every 50 ms.
 
@@ -136,3 +142,21 @@ or no good frame for 200 ms should still disarm; restoring radio alone must not
 resume motion. Turning off the transmitter commonly exercises explicit failsafe,
 so it need not exercise the timeout path. Keep the speed configuration unchanged
 for comparison, but use only a small throttle input during validation.
+
+## Testing CAN recovery
+
+Keep the robot supported with its wheels clear and SB OFF. To change wiring,
+turn off motor power and disconnect ESP32 USB power first. Reconnect the
+transceiver while everything is unpowered, then restore ESP32 and motor power.
+Save the native USB monitor output using `--filter log2file`.
+
+After a CAN fault, look for `Restarting CAN` followed by `CAN restarted`.
+The motor indicators must return to `YYYY`. Centre both sticks, select SB OFF,
+then MANUAL and apply a small command. Verify that motion never resumes merely
+because CAN returns. If restarts repeat with the transceiver connected, save
+the log and investigate power, wiring, bitrate and termination. Stopping the
+serial monitor does not reset the CAN controller.
+
+A disconnected CAN link cannot deliver a stop command. Measure and configure
+the motor controllers' own command watchdog separately; software restart does
+not shorten that independent timeout.

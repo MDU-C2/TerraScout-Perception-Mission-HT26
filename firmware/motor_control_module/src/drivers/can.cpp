@@ -21,6 +21,10 @@ esp_err_t Can::begin(gpio_num_t tx, gpio_num_t rx, uint32_t bitrate,
         return ESP_ERR_INVALID_STATE;
     }
 
+    tx_pin_ = tx; rx_pin_ = rx; bitrate_ = bitrate;
+    rx_length_ = rx_queue_len; tx_depth_ = tx_queue_depth; self_test_ = self_test;
+    configured_ = true;
+
     rx_queue_ = xQueueCreate(rx_queue_len, sizeof(Frame));
     tx_mutex_ = xSemaphoreCreateMutex();
     slot_count_ = tx_queue_depth + 1;
@@ -72,10 +76,19 @@ esp_err_t Can::end()
 {
     if (node_) {
         if (enabled_) {
-            twai_node_disable(node_);
+            const esp_err_t disable_error = twai_node_disable(node_);
+            // The on-chip driver reports INVALID_STATE if already bus-off.
+            if (disable_error != ESP_OK) {
+                twai_node_status_t status{};
+                if (disable_error != ESP_ERR_INVALID_STATE ||
+                    twai_node_get_info(node_, &status, nullptr) != ESP_OK ||
+                    status.state != TWAI_ERROR_BUS_OFF) return disable_error;
+            }
             enabled_ = false;
         }
-        twai_node_delete(node_);
+        const esp_err_t delete_error = twai_node_delete(node_);
+        // Keep frame storage alive if the driver still owns it.
+        if (delete_error != ESP_OK) return delete_error;
         node_ = nullptr;
     }
     if (rx_queue_) {
@@ -188,10 +201,12 @@ esp_err_t Can::receive(Frame &frame, uint32_t timeout_ms)
 
 esp_err_t Can::recover()
 {
-    if (!node_) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    return twai_node_recover(node_);
+    if (!configured_) return ESP_ERR_INVALID_STATE;
+    // disable/enable or bus-off recovery can retain old motor commands. Delete
+    // the node first: only then is it safe to reclaim every persistent TX slot.
+    const esp_err_t err = end();
+    if (err != ESP_OK) return err;
+    return begin(tx_pin_, rx_pin_, bitrate_, rx_length_, tx_depth_, self_test_);
 }
 
 // ---- ISR callbacks (run in interrupt context) ----

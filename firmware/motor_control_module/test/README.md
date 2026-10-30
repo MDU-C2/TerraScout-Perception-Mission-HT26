@@ -16,7 +16,7 @@ outside the repository and removed after the tests.
 | Script | Coverage |
 |---|---|
 | `run_cubemars_host.py` | Signed command encoding, telemetry units/signs, rejected frames, and fault descriptions |
-| `run_can_host.py` | Persistent TX ownership, full queues, out-of-order callbacks, and input validation |
+| `run_can_host.py` | Persistent TX ownership, full queues, out-of-order callbacks, input validation, lost-callback recovery, teardown failure and restart retry |
 | `run_drive_host.py` | ERPM encoding/clamping, input freshness, neutral/mixing, ramping, rearming, and application syntax |
 | `run_bms_host.py` | Synthetic Tattu fields, CRC, sequence/toggle/length rejection, timeouts, faults, freshness, and recovery |
 

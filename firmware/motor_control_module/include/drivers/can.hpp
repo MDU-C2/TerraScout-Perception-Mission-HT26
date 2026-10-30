@@ -58,7 +58,9 @@ public:
     /** Get the next received frame. timeout_ms = 0 polls without blocking. */
     esp_err_t receive(Frame &frame, uint32_t timeout_ms = 0);
 
-    /** Start bus-off recovery (only meaningful if isBusOff()). */
+    /** Discard pending TX/RX and recreate the node using the last begin settings.
+     * Lifecycle operations must run in the same owner task as send/receive.
+     * The caller must inhibit motion and require fresh feedback and rearming. */
     esp_err_t recover();
     // Task-context snapshot; call at a low rate while diagnosing TX failures.
     void logDiagnostics();
@@ -75,6 +77,11 @@ private:
     QueueHandle_t rx_queue_ = nullptr;
     SemaphoreHandle_t tx_mutex_ = nullptr;
     bool enabled_ = false;
+    gpio_num_t tx_pin_ = GPIO_NUM_NC, rx_pin_ = GPIO_NUM_NC;
+    uint32_t bitrate_ = 500000, tx_depth_ = 8;
+    size_t rx_length_ = 16;
+    bool self_test_ = false;
+    bool configured_ = false;
 
     // Reserve each slot until its exact frame completes. Never reuse slots
     // based on queue depth or failed enqueue attempts.

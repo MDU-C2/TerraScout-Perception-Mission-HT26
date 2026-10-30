@@ -228,21 +228,7 @@ void control_task(void *)
     }
 
     const int64_t now_us = esp_timer_get_time();
-    if (can.isBusOff() && now_us - last_recovery_attempt_us >= 1000000) {
-      ESP_LOGE(
-        "CAN",
-        "CAN controller is bus-off; check bitrate=%lu, TX GPIO=%d, RX GPIO=%d, "
-        "transceiver power/enable, wiring, and 120 ohm termination",
-        static_cast<unsigned long>(config::CAN_BITRATE),
-        static_cast<int>(config::CAN_TX_PIN), static_cast<int>(config::CAN_RX_PIN));
-      const esp_err_t recovery_error = can.recover();
-      if (recovery_error != ESP_OK) {
-        ESP_LOGE("CAN", "CAN bus recovery failed: %s", esp_err_to_name(recovery_error));
-      } else {
-        ESP_LOGW("CAN", "CAN bus recovery requested");
-      }
-      last_recovery_attempt_us = now_us;
-    }
+    bool recovery_needed = can.isBusOff();
 
     if (send_succeeded) {
       send_failure_started_us = 0;
@@ -259,6 +245,29 @@ void control_task(void *)
       mode = DriveMode::DISABLED;
       enable_gate.reset();
       send_failure_started_us = 0;
+      recovery_needed = true;
+    }
+
+    if (recovery_needed && now_us - last_recovery_attempt_us >= 1000000) {
+      mode = DriveMode::DISABLED;
+      enable_gate.reset();
+      manual_ramp.reset();
+      // Neither old telemetry nor old autonomous commands may authorize motion
+      // on the new node. The next loop must obtain fresh motor feedback.
+      for (unsigned i = 0; i < 4; ++i) { motor_received[i] = 0; motor_errors[i] = 0; }
+      nuc = NucInput{};
+      stop_reason = "CAN RESTART; REARM REQUIRED";
+      ESP_LOGW("CAN", "Restarting CAN; discarding pending commands and feedback");
+      const esp_err_t recovery_error = can.recover();
+      if (recovery_error != ESP_OK) {
+        ESP_LOGE("CAN", "CAN restart failed: %s; driving remains blocked",
+                 esp_err_to_name(recovery_error));
+      } else {
+        ESP_LOGW("CAN", "CAN restarted; wait for all motors, centre sticks, select SB OFF then MANUAL");
+      }
+      last_recovery_attempt_us = now_us;
+      send_failure_started_us = 0;
+      send_succeeded = false;
     }
 
     if (!send_succeeded) manual_ramp.reset();
