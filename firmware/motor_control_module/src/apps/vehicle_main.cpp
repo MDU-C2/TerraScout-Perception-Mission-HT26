@@ -21,7 +21,26 @@ namespace {
 constexpr char TAG[] = "MAIN";
 QueueHandle_t rc_input_queue = nullptr;
 QueueHandle_t nuc_input_queue = nullptr;
-struct BatteryInput { bool fresh = false; uint32_t faults = 0; int64_t received_us = 0; };
+struct BatteryInput {
+  bool fresh = false;
+  uint32_t faults = 0;
+  int64_t received_us = 0;
+  BmsInterface::BatteryStatus sample{};
+  bool bus_off = false;
+  uint32_t dropped_rx = 0, crc_errors = 0, rejected = 0;
+};
+
+bool battery_is_fresh(const BatteryInput & input, int64_t now_us)
+{
+  return input.fresh && input.received_us > 0 && now_us >= input.received_us &&
+    now_us - input.received_us < 1000000;
+}
+
+const char * battery_state_name(const BatteryInput & input, int64_t now_us)
+{
+  return input.received_us <= 0 ? "MISSING" :
+    battery_is_fresh(input, now_us) ? "FRESH" : "STALE";
+}
 QueueHandle_t battery_input_queue = nullptr;
 
 void battery_task(void *)
@@ -39,15 +58,28 @@ void battery_task(void *)
     return;
   }
   BmsInterface bms(can);
+  uint32_t crc_errors = 0, rejected = 0;
+  ESP_LOGI("BMS", "Separate battery CAN started: TX=%d RX=%d; protection=%s",
+    int(config::BATTERY_CAN_TX_PIN), int(config::BATTERY_CAN_RX_PIN),
+    config::BATTERY_PROTECTION_ENABLED ? "ENABLED" : "OBSERVE ONLY");
   while (true) {
     Can::Frame frame;
-    if (can.receive(frame, 20) == ESP_OK) bms.processFrame(frame, esp_timer_get_time());
+    if (can.receive(frame, 20) == ESP_OK) {
+      const auto result = bms.processFrame(frame, esp_timer_get_time());
+      if (result == BmsInterface::Result::CrcMismatch) ++crc_errors;
+      if (result == BmsInterface::Result::Rejected) ++rejected;
+    }
     BatteryInput input;
     input.fresh = bms.state(esp_timer_get_time()) == BmsInterface::State::Fresh;
     if (const auto *status = bms.latest()) {
       input.faults = status->fault_flags;
       input.received_us = status->received_us;
+      input.sample = *status;
     }
+    input.bus_off = can.isBusOff();
+    input.dropped_rx = can.droppedRx();
+    input.crc_errors = crc_errors;
+    input.rejected = rejected;
     xQueueOverwrite(battery_input_queue, &input);
   }
 }
@@ -71,7 +103,7 @@ void sbus_task(void *)
       xQueueOverwrite(rc_input_queue, &filtered);
     }
     const int64_t now = esp_timer_get_time();
-    if (now - last_radio_log_us >= 1000000) {
+    if (!config::COMPACT_DRIVE_MONITOR && now - last_radio_log_us >= 1000000) {
       last_radio_log_us = now;
       ESP_LOGI("SBUS", "ch1=%u ch2=%u ch3=%u ch4=%u ch5=%u ch6=%u ch7=%u ch8=%u "
         "ch9=%u ch10=%u ch11=%u ch12=%u ch13=%u ch14=%u ch15=%u ch16=%u "
@@ -149,6 +181,9 @@ void control_task(void *)
                                config::MOTOR_FRONT_RIGHT, config::MOTOR_REAR_RIGHT};
   int64_t last_display_us = 0;
   BatteryInput battery{};
+  const char *previous_battery_state = "MISSING";
+  uint32_t previous_battery_faults = 0, previous_crc_errors = 0, previous_rejected = 0;
+  bool previous_battery_bus_off = false;
   int64_t send_failure_started_us = 0;
   int64_t last_recovery_attempt_us = 0;
   TickType_t last_wake = xTaskGetTickCount();
@@ -179,9 +214,26 @@ void control_task(void *)
         check_us - motor_received[i] >= config::MOTOR_FEEDBACK_TIMEOUT_US;
     }
     xQueueReceive(battery_input_queue, &battery, 0);
-    const bool battery_fault = config::BATTERY_CAN_ENABLED &&
-      (!battery.fresh || battery.faults != 0 || battery.received_us <= 0 ||
-       check_us < battery.received_us || check_us - battery.received_us >= 1000000);
+    if (config::BATTERY_CAN_ENABLED) {
+      const char *state = battery_state_name(battery, check_us);
+      if (std::strcmp(state, previous_battery_state) != 0 ||
+          battery.faults != previous_battery_faults ||
+          battery.bus_off != previous_battery_bus_off ||
+          battery.crc_errors != previous_crc_errors || battery.rejected != previous_rejected) {
+        ESP_LOGW("EVENT", "BATTERY %s -> %s faults=0x%08lX bus_off=%d CRC_errors=%lu rejected=%lu; protection=%s",
+          previous_battery_state, state, static_cast<unsigned long>(battery.faults),
+          battery.bus_off, static_cast<unsigned long>(battery.crc_errors),
+          static_cast<unsigned long>(battery.rejected),
+          config::BATTERY_PROTECTION_ENABLED ? "ENABLED" : "OBSERVE ONLY");
+        previous_battery_state = state;
+        previous_battery_faults = battery.faults;
+        previous_battery_bus_off = battery.bus_off;
+        previous_crc_errors = battery.crc_errors;
+        previous_rejected = battery.rejected;
+      }
+    }
+    const bool battery_fault = config::BATTERY_CAN_ENABLED && config::BATTERY_PROTECTION_ENABLED &&
+      (!battery_is_fresh(battery, check_us) || battery.faults != 0 || battery.bus_off);
     if (motor_fault || battery_fault) enable_gate.reset();
     mode = (motor_fault || battery_fault) ? DriveMode::DISABLED : enable_gate.update(controller);
     if (previous_mode != DriveMode::DISABLED && mode == DriveMode::DISABLED) {
@@ -327,7 +379,7 @@ void control_task(void *)
     }
 
 
-    if (now_us - last_display_us >= 500000) {
+    if (now_us - last_display_us >= (config::COMPACT_DRIVE_MONITOR ? 1000000 : 500000)) {
       last_display_us = now_us;
       const auto throttle = controller.frame.channels[config::SBUS_THROTTLE_CHANNEL];
       const auto steering = controller.frame.channels[config::SBUS_STEERING_CHANNEL];
@@ -344,14 +396,39 @@ void control_task(void *)
         battery_fault ? "BATTERY" : mode != DriveMode::DISABLED ? "ENABLED" :
         sw < 600 ? "SB DISABLED" : !neutral ? "CENTRE STICKS, THEN SB DISABLED" :
         "SELECT SB DISABLED BEFORE REARMING";
-      ESP_LOGI("DRIVE", "%s | %s | SB=%s T=%u S=%u Neutral=%s | Motors 1/3/2/4=%c%c%c%c",
-        mode == DriveMode::DISABLED || !send_succeeded ? "BLOCKED" : "ENABLED",
-        reason, sw < 600 ? "OFF" : sw < 1400 ? "MANUAL" : sw < 2000 ? "AUTO" : "INVALID",
-        static_cast<unsigned>(throttle), static_cast<unsigned>(steering), neutral ? "YES" : "NO",
-        motor_received[0] > 0 && now_us - motor_received[0] < config::MOTOR_FEEDBACK_TIMEOUT_US ? (motor_errors[0] ? 'F' : 'Y') : '-',
-        motor_received[1] > 0 && now_us - motor_received[1] < config::MOTOR_FEEDBACK_TIMEOUT_US ? (motor_errors[1] ? 'F' : 'Y') : '-',
-        motor_received[2] > 0 && now_us - motor_received[2] < config::MOTOR_FEEDBACK_TIMEOUT_US ? (motor_errors[2] ? 'F' : 'Y') : '-',
-        motor_received[3] > 0 && now_us - motor_received[3] < config::MOTOR_FEEDBACK_TIMEOUT_US ? (motor_errors[3] ? 'F' : 'Y') : '-');
+      char motor_states[5]{};
+      for (unsigned i = 0; i < 4; ++i) {
+        motor_states[i] = motor_received[i] > 0 &&
+          now_us - motor_received[i] < config::MOTOR_FEEDBACK_TIMEOUT_US ?
+          (motor_errors[i] ? 'F' : 'Y') : '-';
+      }
+      if (config::COMPACT_DRIVE_MONITOR) {
+        ESP_LOGI("DRIVE", "%s | %s | RADIO %s | SB=%s T=%u S=%u Neutral=%s | Motors 1/3/2/4=%s",
+          mode_name(mode), reason, radio_ok ? "OK" : "LOST/FAILSAFE",
+          sw < 600 ? "OFF" : sw < 1400 ? "MANUAL" : sw < 2000 ? "AUTO" : "INVALID",
+          unsigned(throttle), unsigned(steering), neutral ? "YES" : "NO", motor_states);
+        if (battery.received_us > 0) {
+          const auto &sample = battery.sample;
+          const auto cells = std::minmax_element(sample.cell_voltages_mv.begin(), sample.cell_voltages_mv.end());
+          ESP_LOGI("BATTERY", "%s | %.2f V | %u%% | %d C | %.2f A | Faults=0x%08lX | OBSERVE ONLY%s",
+            battery_state_name(battery, now_us), sample.pack_voltage_mv / 1000.0,
+            unsigned(sample.charge_pct), int(sample.temperature_c), sample.current_ma / 1000.0,
+            static_cast<unsigned long>(battery.faults),
+            battery_is_fresh(battery, now_us) ? "" : " | LAST VALID VALUES");
+          ESP_LOGI("CELLS", "%u..%u mV | Diff=%u mV | Battery age=%lld ms bus_off=%d dropped=%lu",
+            unsigned(*cells.first), unsigned(*cells.second), unsigned(*cells.second - *cells.first),
+            static_cast<long long>((now_us-battery.received_us) / 1000),
+            battery.bus_off, static_cast<unsigned long>(battery.dropped_rx));
+        } else {
+          ESP_LOGI("BATTERY", "MISSING | No valid battery sample | bus_off=%d dropped=%lu | OBSERVE ONLY",
+            battery.bus_off, static_cast<unsigned long>(battery.dropped_rx));
+        }
+      } else {
+        ESP_LOGI("DRIVE", "%s | %s | SB=%s T=%u S=%u Neutral=%s | Motors 1/3/2/4=%s",
+          mode == DriveMode::DISABLED || !send_succeeded ? "BLOCKED" : "ENABLED",
+          reason, sw < 600 ? "OFF" : sw < 1400 ? "MANUAL" : sw < 2000 ? "AUTO" : "INVALID",
+          unsigned(throttle), unsigned(steering), neutral ? "YES" : "NO", motor_states);
+      }
     }
 
     vTaskDelayUntil(&last_wake, control_period);
@@ -373,7 +450,7 @@ extern "C" void app_main(void)
   if (config::BATTERY_CAN_ENABLED &&
       xTaskCreate(battery_task, "battery_task", 4096, nullptr, 4, nullptr) != pdPASS) {
     ESP_LOGE(TAG, "Failed to create battery task");
-    return;
+    if (config::BATTERY_PROTECTION_ENABLED) return;
   }
 
   if (

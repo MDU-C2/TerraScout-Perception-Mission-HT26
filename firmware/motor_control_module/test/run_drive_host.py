@@ -26,7 +26,7 @@ using uart_port_t=int; enum {UART_NUM_0=0,UART_NUM_1=1};
 #include <cstdint>
 #include <vector>
 using esp_err_t=int;
-constexpr int ESP_OK=0, ESP_ERR_TIMEOUT=1;
+constexpr int ESP_OK=0, ESP_ERR_TIMEOUT=1, ESP_ERR_INVALID_ARG=2, ESP_ERR_NOT_SUPPORTED=3;
 inline const char* esp_err_to_name(int) {return "stub";}
 class Can {public:
 struct Frame {uint32_t id=0;bool extended=false;bool rtr=false;
@@ -39,6 +39,7 @@ int send(const Frame& f,int){sent.push_back(f);all_sent.push_back(f);return fail
 int begin(int,int,uint32_t,unsigned=16){return ESP_OK;}
 int receive(Frame& f,uint32_t){return on_receive?on_receive(f):ESP_ERR_TIMEOUT;}
 bool isBusOff() const {return false;}
+unsigned droppedRx() const {return 0;}
 int recover(){return ESP_OK;}
 void logDiagnostics(){}
 };
@@ -329,6 +330,18 @@ static int queue_read(void*q,void*v,unsigned) {
   *static_cast<ControllerInput*>(v)=sample;
   return 1;
  }
+ if(q==battery_input_queue) {
+  BatteryInput b;
+  // Combined monitor must not interfere with driving on missing, fresh-faulted,
+  // or stale battery observations. Use all states in each control-loop scenario.
+  if(tick>=5) {
+   b.received_us=tick<10?test_now:1000000;
+   b.fresh=tick<10;b.faults=0x100;
+   b.sample.pack_voltage_mv=45700;b.sample.charge_pct=49;
+   b.sample.cell_voltages_mv.fill(3810);
+  }
+  *static_cast<BatteryInput*>(v)=b;return 1;
+ }
  if(q==nuc_input_queue && scenario==3 && (tick<=20 || tick>=25)) {
   *static_cast<NucInput*>(v)={-10000,5000,test_now};return 1;
  }
@@ -378,4 +391,13 @@ int main() {
                     str(root / "src/protocols/nuc_protocol.cpp"),
                     str(tmp / "app_test.cpp"), "-o", str(tmp / "app_test")], check=True)
     subprocess.run([str(tmp / "app_test")], check=True)
+    # Execute the same real control loop with both CAN tasks configured and
+    # observation-only policy enabled. Existing motion/stop assertions must hold.
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-I", str(tmp),
+                    "-DTERRASCOUT_DRIVE_MONITOR=1",
+                    str(tmp / "drive_control.cpp"), str(tmp / "cubemars_protocol.cpp"),
+                    str(root / "src/protocols/nuc_protocol.cpp"),
+                    str(root / "src/protocols/bms_interface.cpp"),
+                    str(tmp / "app_test.cpp"), "-o", str(tmp / "combined_test")], check=True)
+    subprocess.run([str(tmp / "combined_test")], check=True)
 print("Drive host tests passed")

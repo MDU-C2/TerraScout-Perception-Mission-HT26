@@ -17,7 +17,7 @@ outside the repository and removed after the tests.
 |---|---|
 | `run_cubemars_host.py` | Signed command encoding, telemetry units/signs, rejected frames, and fault descriptions |
 | `run_can_host.py` | Persistent TX ownership, full queues, out-of-order callbacks, input validation, lost-callback recovery, teardown failure and restart retry |
-| `run_drive_host.py` | ERPM encoding/clamping, input freshness, neutral/mixing, ramping, rearming, application syntax and actual control-loop timeout stops (RC/NUC return, SB OFF, motor fault, TX failure) |
+| `run_drive_host.py` | ERPM encoding/clamping, input freshness, neutral/mixing, ramping, rearming, application syntax and actual control-loop timeout stops (RC/NUC return, SB OFF, motor fault, TX failure), plus the combined observation build with missing/stale/faulted battery samples |
 | `run_bms_host.py` | Synthetic Tattu fields, CRC, sequence/toggle/length rejection, timeouts, faults, freshness, and recovery |
 
 The BMS fixture uses an independent CRC reference and known decoded values.

@@ -46,6 +46,43 @@ and assembles the documented Tattu 12S format (48 payload bytes plus 2 CRC bytes
 It decodes measurements but does not implement battery safety policy or standard
 DroneCAN BatteryInfo. Hardware compatibility remains unverified.
 
+## Combined driving and battery monitor
+
+Upload `drive-monitor` to run the normal driving loop and a separate battery CAN
+task. This build uses motor TX GPIO5/RX GPIO4, receiver GPIO6, and battery TX
+GPIO11/RX GPIO10 at 1 Mbit/s. The installed ESP32-C6 SDK supports two on-chip
+TWAI controllers. Keep the two physical CAN buses separate with their respective
+transceivers and termination.
+
+From `firmware/motor_control_module`:
+
+```sh
+~/.platformio/penv/bin/pio run -e drive-monitor -t upload
+~/.platformio/penv/bin/pio device monitor --port /dev/cu.usbmodem11401 -b 115200 --filter log2file
+```
+
+Exit the monitor with Ctrl+C before uploading. Port names may change after USB
+reconnection; use `pio device list` if needed. This build can drive the motors:
+start with SB OFF and neutral sticks, support the wheels and use a small command.
+
+The summary prints once per second: DRIVE mode, reason, radio and motor feedback;
+BATTERY freshness, voltage, charge, temperature, current and fault mask; and CELLS
+minimum/maximum, difference and sample age. Stale readings are labelled LAST
+VALID VALUES. Missing data shows no measurements. State, fault, bus-off and
+CRC/rejection changes are logged as events. Raw battery frames and routine full
+SBUS channel dumps are suppressed in this build; the standalone monitors retain
+their detailed output.
+
+**OBSERVE ONLY:** Battery faults, initialization failure and missing/stale battery
+data do not add a driving interlock in this build. The existing radio timeout,
+300 ms connection-stop ramp, SB OFF, motor-fault handling and rearming remain
+active. Battery protection requires a separate policy decision and validation.
+The default `esp32-c6-devkitm-1` build still leaves battery monitoring disabled.
+
+Compare current with the battery app while driving slowly forward and backward;
+record both magnitude and sign. Validate both CAN buses together on hardware
+before treating this combined configuration as established.
+
 ## Decoding and verification
 
 Call `processFrame(frame, now_us)` for each received frame, using one monotonic
@@ -114,9 +151,10 @@ per bus; do not attach this receiver to a motor bus already consumed elsewhere.
 For a shared bus, use one dispatcher instead of competing receive consumers.
 
 The explicit CMake source lists include `protocols/bms_interface.cpp`. Normal driving now has
-an optional separate-bus battery task, disabled by default with both GPIOs
-unset. See [DRIVING.md](DRIVING.md) before enabling it. ESP32 build and hardware
-verification are still required.
+an optional separate-bus battery task, disabled in the default build. The
+`drive-monitor` build enables it on GPIO11/10 for observation only. See
+[DRIVING.md](DRIVING.md) for driving behavior. Combined hardware verification
+is still required.
 
 Run software tests without ESP-IDF or battery hardware:
 

@@ -58,16 +58,21 @@ Use the ESP32 native USB port for the serial monitor.
 
 ## Separate battery bus
 
-Battery support is prepared in `src/apps/vehicle_main.cpp` but `BATTERY_CAN_ENABLED` defaults to
-false. No battery protection is active in that configuration. Both battery GPIOs
-are deliberately unset (-1). Confirm suitable board pins, wiring, transceiver,
-termination and the second CAN-controller availability before enabling it.
-Do not choose pins just from the software without checking the Waveshare pinout.
+The default `esp32-c6-devkitm-1` build keeps `BATTERY_CAN_ENABLED=false`.
+Battery pins are TX GPIO11/RX GPIO10, using a separate transceiver and bus.
 
-When enabled, a separate task feeds BmsInterface and publishes status to the
-control task. Missing/stale data or any reported fault inhibits driving; recovery
-requires disable/neutral. No extra voltage/current thresholds are guessed.
-CRC coverage and real battery compatibility still require capture validation.
+Use `drive-monitor` for the first combined test: it enables battery reception and
+compact once-per-second logs with `BATTERY_PROTECTION_ENABLED=false`. Missing,
+stale or faulted battery observations are displayed without adding a driving
+interlock. Battery-task initialization failure is logged and manual driving
+remains available. The normal driving safety checks remain active.
+
+When both battery reception and protection are explicitly enabled in a future
+configuration, missing/stale data, bus-off or reported battery faults inhibit
+driving and require disable/neutral to recover. No extra voltage/current
+thresholds are guessed. The standalone capture tests matched the battery app;
+current under load and combined operation still need validation. See
+[BMS.md](BMS.md#combined-driving-and-battery-monitor) for commands and display.
 
 ## Host checks
 

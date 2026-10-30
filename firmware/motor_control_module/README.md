@@ -1,7 +1,8 @@
 # TerraScout vehicle firmware
 
 ESP-IDF / PlatformIO firmware for the ESP32-C6 vehicle controller. The project
-contains normal motor control and two standalone diagnostic applications.
+contains normal motor control, two standalone diagnostic applications, and a
+combined driving/battery observation build.
 The directory name remains `motor_control_module` to preserve existing commands.
 
 ## Start here
@@ -31,6 +32,7 @@ Use native USB Serial/JTAG for logs; UART0 is reserved for the NUC connection.
 | `esp32-c6-devkitm-1` | Normal vehicle control | Yes |
 | `rc-monitor` | Receiver channels and radio status | No |
 | `bms-monitor` | Raw battery CAN traffic and decoded battery status | No |
+| `drive-monitor` | Vehicle control and readable battery observation (no battery interlock) | Yes |
 
 Replace the environment in the upload command to select a diagnostic app.
 Normal CAN reception may acknowledge frames; the BMS monitor is not listen-only.
@@ -55,7 +57,9 @@ of Git. `sdkconfig.defaults` and the tracked normal sdkconfig are intentional.
 
 `include/config.h` is the source of truth for pins, motor IDs, ERPM limits,
 receiver deadband, and timeouts. Speed is electrical RPM, not wheel RPM.
-Battery integration is optional, disabled, and has unset GPIOs until verified.
+Normal driving keeps battery CAN disabled. `drive-monitor` enables the separate
+battery bus on TX GPIO11/RX GPIO10 in observation-only mode, with battery
+protection disabled explicitly. See [BMS.md](docs/BMS.md) for combined test commands.
 
 Known investigations remain: intermittent CAN TX timeouts; hardware validation
 of isolated-frame-loss filtering and sustained-loss stopping; battery sequence/CRC

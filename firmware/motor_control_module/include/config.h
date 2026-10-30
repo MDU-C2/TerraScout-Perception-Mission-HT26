@@ -61,10 +61,18 @@ inline constexpr double  TWO_PI = 6.28318530717958647692;
 inline constexpr int64_t CONTROLLER_INPUT_TIMEOUT_US = 200000;
 
 // Tattu BMS
-// Separate battery transceiver: leave disabled until board GPIOs are verified.
+// Observation-only combined test; normal driving retains its existing settings.
+#ifdef TERRASCOUT_DRIVE_MONITOR
+inline constexpr bool BATTERY_CAN_ENABLED = true;
+inline constexpr bool BATTERY_PROTECTION_ENABLED = false;
+inline constexpr bool COMPACT_DRIVE_MONITOR = true;
+#else
 inline constexpr bool BATTERY_CAN_ENABLED = false;
-inline constexpr gpio_num_t BATTERY_CAN_TX_PIN = static_cast<gpio_num_t>(-1);
-inline constexpr gpio_num_t BATTERY_CAN_RX_PIN = static_cast<gpio_num_t>(-1);
+inline constexpr bool BATTERY_PROTECTION_ENABLED = true;
+inline constexpr bool COMPACT_DRIVE_MONITOR = false;
+#endif
+inline constexpr gpio_num_t BATTERY_CAN_TX_PIN = static_cast<gpio_num_t>(11);
+inline constexpr gpio_num_t BATTERY_CAN_RX_PIN = static_cast<gpio_num_t>(10);
 inline constexpr uint32_t BATTERY_CAN_BITRATE = 1000000;
 
 }  // namespace config
