@@ -14,9 +14,20 @@ Replace YOUR_PORT with the attached ESP32 port (for example a `/dev/cu.*` path
 on macOS). Exit the monitor with Ctrl+C before uploading again.
 This replaces the flashed application with the battery test; normal vehicle
 control is not running during this test.
-The test uses 1 Mbit/s, ID `0x01109216`, TX GPIO5 and RX GPIO4, matching the
-current firmware's CAN pin assignments. Confirm the actual working wiring;
-edit the `BMS_MONITOR_*_PIN` flags in platformio.ini if necessary.
+The test uses 1 Mbit/s, ID `0x01109216`, TX GPIO11 and RX GPIO10 for the
+separate battery transceiver. Connect GPIO11 to the transceiver TXD input and
+GPIO10 to its RXD output. Use GPIO labels, not header position numbers. Motor CAN remains TX GPIO5/RX GPIO4 and radio SBUS
+remains GPIO6. These monitor pins are set by `BMS_MONITOR_*_PIN` in
+platformio.ini; they do not enable battery monitoring in the driving application.
+
+GPIO10 (RX) and GPIO11 (TX) are exposed on the Waveshare ESP32-C6-DEV-KIT-N8
+headers and unused by the current firmware. They avoid the ESP32-C6 strapping
+pins (GPIO4, GPIO5, GPIO8, GPIO9 and GPIO15), native USB pins (GPIO12/13),
+radio input (GPIO6) and the onboard RGB LED (GPIO8).
+See the [Espressif pin documentation](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitm-1/user_guide.html)
+and [Waveshare schematic](https://files.waveshare.com/wiki/ESP32-C6-DEV-KIT-N8/ESP32-C6-DEV-KIT-N8-Schematic.pdf).
+Power down motor power and ESP32 USB before changing wiring. Keep transceiver
+ground connected to the ESP32 ground and use ESP32-compatible logic levels.
 It receives/logs frames and decodes status; it never calls CAN send(). Normal
 CAN reception can still acknowledge traffic; this is not listen-only mode.
 

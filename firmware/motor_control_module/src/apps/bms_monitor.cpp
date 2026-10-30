@@ -4,7 +4,7 @@
 #include <cstdio>
 
 // Dedicated test entry point. Selected only by the bms-monitor environment.
-// Pins match the current main.cpp; confirm they match your assembled wiring.
+// Pins come from BMS_MONITOR_*_PIN in platformio.ini (separate battery wiring).
 extern "C" void app_main(void)
 {
     static Can battery_can;
