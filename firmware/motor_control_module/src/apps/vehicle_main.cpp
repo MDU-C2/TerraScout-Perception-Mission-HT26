@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -139,6 +140,8 @@ void control_task(void *)
   DriveMode mode = DriveMode::DISABLED;
   DriveEnableGate enable_gate;
   ManualRamp manual_ramp;
+  ConnectionStopRamp connection_stop;
+  MotorErpm last_command{};
   int64_t previous_control_us = esp_timer_get_time();
   int64_t motor_received[4]{};
   uint8_t motor_errors[4]{};
@@ -193,11 +196,19 @@ void control_task(void *)
     // Cache the newest NUC packet; receiving nothing does not erase a command.
     xQueueReceive(nuc_input_queue, &nuc, 0);
 
-    bool send_succeeded = true;
+    // Only loss of a command source starts the bounded ramp. SB OFF and
+    // hardware/telemetry faults always take priority and cancel it.
+    bool connection_lost = previous_mode != DriveMode::DISABLED &&
+      !controller_input_fresh(controller, check_us);
+    const bool explicit_off = controller_input_fresh(controller, check_us) &&
+      mode_from_controller(controller) == DriveMode::DISABLED;
+    const bool immediate_stop = motor_fault || battery_fault || explicit_off;
+    if (immediate_stop) connection_stop.reset();
+    MotorErpm command{};
     SendFailure first_failure;
     switch (mode) {
       case DriveMode::DISABLED:
-        send_succeeded = send_drive(can, 0.0, 0.0, first_failure);
+        command = {};
         break;
       case DriveMode::MANUAL: {
         WheelVelocities wheels;
@@ -211,20 +222,48 @@ void control_task(void *)
           manual_ramp.reset();
         }
         wheels = manual_ramp.update(wheels, elapsed_s);
-        send_succeeded = send_drive(can, wheels.left_rad_s, wheels.right_rad_s, first_failure);
+        command = motor_erpm_from_wheels(wheels);
         break;
       }
       case DriveMode::AUTONOMOUS:
         if (nuc_input_fresh(nuc, esp_timer_get_time())) {
-          send_succeeded = send_drive_erpm(can, nuc.left_erpm, nuc.right_erpm, first_failure);
+          command = {nuc.left_erpm, nuc.right_erpm};
         } else {
           stop_reason = "NUC COMMAND TIMEOUT";
-          ESP_LOGW(TAG, "Autonomous command missing or stale; sending zero");
+          ESP_LOGW(TAG, "Autonomous command missing or stale; starting bounded stop");
+          connection_lost = true;
           mode = DriveMode::DISABLED;
           enable_gate.reset();
-          send_succeeded = send_drive_erpm(can, 0, 0, first_failure);
+          command = {};
         }
         break;
+    }
+
+    if (connection_lost && !immediate_stop && !connection_stop.active()) {
+      connection_stop.start(last_command, check_us);
+      ESP_LOGW("DRIVE", "CONNECTION STOP: %lld ms command ramp to zero; rearm required",
+        static_cast<long long>(config::CONNECTION_STOP_DURATION_US / 1000));
+    }
+    if (connection_stop.active()) {
+      mode = DriveMode::DISABLED;
+      enable_gate.reset();
+      manual_ramp.reset();
+      command = connection_stop.update(check_us);
+      if (!connection_stop.active()) {
+        ESP_LOGW("DRIVE", "CONNECTION STOP complete: zero commanded; SB OFF/neutral required");
+      }
+    }
+    command.left = std::clamp(command.left, -config::MAX_MOTOR_ERPM, config::MAX_MOTOR_ERPM);
+    command.right = std::clamp(command.right, -config::MAX_MOTOR_ERPM, config::MAX_MOTOR_ERPM);
+    bool send_succeeded = send_drive_erpm(can, command.left, command.right, first_failure);
+    if (send_succeeded) last_command = command;
+    else {
+      // Never continue a nonzero ramp after any enqueue failure.
+      connection_stop.reset();
+      last_command = {};
+      stop_reason = "CAN SEND FAILED";
+      mode = DriveMode::DISABLED;
+      enable_gate.reset();
     }
 
     const int64_t now_us = esp_timer_get_time();
@@ -252,6 +291,8 @@ void control_task(void *)
       mode = DriveMode::DISABLED;
       enable_gate.reset();
       manual_ramp.reset();
+      connection_stop.reset();
+      last_command = {};
       // Neither old telemetry nor old autonomous commands may authorize motion
       // on the new node. The next loop must obtain fresh motor feedback.
       for (unsigned i = 0; i < 4; ++i) { motor_received[i] = 0; motor_errors[i] = 0; }
@@ -298,7 +339,7 @@ void control_task(void *)
       const bool neutral =
         std::abs(static_cast<int>(throttle) - config::SBUS_CHANNEL_MID) <= config::SBUS_THROTTLE_DEADBAND &&
         std::abs(static_cast<int>(steering) - config::SBUS_CHANNEL_MID) <= config::SBUS_STEERING_DEADBAND;
-      const char *reason = !radio_ok ? "RADIO LOST/FAILSAFE" : can.isBusOff() ? "CAN BUS OFF" :
+      const char *reason = connection_stop.active() ? "DECELERATING: CONNECTION LOST" : !radio_ok ? "RADIO LOST/FAILSAFE" : can.isBusOff() ? "CAN BUS OFF" :
         !send_succeeded ? "CAN SEND FAILED" : motor_fault ? "MOTOR FEEDBACK/FAULT" :
         battery_fault ? "BATTERY" : mode != DriveMode::DISABLED ? "ENABLED" :
         sw < 600 ? "SB DISABLED" : !neutral ? "CENTRE STICKS, THEN SB DISABLED" :

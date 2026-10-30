@@ -32,9 +32,12 @@ class Can {public:
 struct Frame {uint32_t id=0;bool extended=false;bool rtr=false;
 uint8_t dlc=0;uint8_t data[8]{};};
 std::vector<Frame> sent;
-int send(const Frame& f,int){sent.push_back(f);return ESP_OK;}
+inline static std::vector<Frame> all_sent;
+inline static int (*on_receive)(Frame&)=nullptr;
+inline static bool fail_send=false;
+int send(const Frame& f,int){sent.push_back(f);all_sent.push_back(f);return fail_send?ESP_ERR_TIMEOUT:ESP_OK;}
 int begin(int,int,uint32_t,unsigned=16){return ESP_OK;}
-int receive(Frame&,uint32_t){return ESP_ERR_TIMEOUT;}
+int receive(Frame& f,uint32_t){return on_receive?on_receive(f):ESP_ERR_TIMEOUT;}
 bool isBusOff() const {return false;}
 int recover(){return ESP_OK;}
 void logDiagnostics(){}
@@ -56,11 +59,13 @@ using QueueHandle_t=void*; using TickType_t=unsigned;
 constexpr int pdTRUE=1,pdPASS=1;
 inline unsigned pdMS_TO_TICKS(unsigned n){return n;}
 inline void* xQueueCreate(unsigned,unsigned){return nullptr;}
-inline int xQueueReceive(void*,void*,unsigned){return 0;}
+inline int (*test_queue_read)(void*,void*,unsigned)=nullptr;
+inline int xQueueReceive(void*q,void*v,unsigned t){return test_queue_read?test_queue_read(q,v,t):0;}
 inline int xQueueOverwrite(void*,const void*){return 1;}
 inline unsigned xTaskGetTickCount(){return 0;}
 inline void vTaskDelete(void*){}
-inline void vTaskDelayUntil(unsigned*,unsigned){}
+inline void (*test_tick)()=nullptr;
+inline void vTaskDelayUntil(unsigned*,unsigned){if(test_tick)test_tick();}
 inline int xTaskCreate(void(*)(void*),const char*,unsigned,void*,unsigned,void*){return 1;}
 """)
     for name in ("queue.h", "task.h"):
@@ -210,6 +215,21 @@ int main() {
     const auto mid=config::SBUS_CHANNEL_MID;
     const auto min=config::SBUS_CHANNEL_MIN;
     const auto max=config::SBUS_CHANNEL_MAX;
+    ConnectionStopRamp stop;
+    stop.start({-10000,5000},1000);
+    assert(stop.active());
+    auto stopped=stop.update(1000+config::CONNECTION_STOP_DURATION_US/2);
+    assert(stopped.left==-5000 && stopped.right==2500);
+    stop.start({10000,-10000},1000+config::CONNECTION_STOP_DURATION_US/2);
+    assert(stop.update(1000+config::CONNECTION_STOP_DURATION_US).left==0);
+    assert(!stop.active()); // repeated loss cannot extend the deadline
+    stop.start({10000,-5000},1000);
+    stop.reset();
+    assert(stop.update(1001).left==0 && !stop.active()); // hard stop wins
+    stop.start({10000,10000},1000);
+    assert(stop.update(999).left==0 && !stop.active()); // invalid clock is fail-closed
+    stop.start({},1000);
+    assert(!stop.active());
     ManualRamp ramp;
     const double full = config::MAX_MOTOR_ERPM * config::TWO_PI / 60.0 /
                         (config::POLE_PAIRS * config::GEAR_RATIO);
@@ -284,4 +304,78 @@ int main() {
     shutil.copy(root / "src/apps/vehicle_main.cpp", tmp / "main.cpp")
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-I", str(tmp),
                     "-fsyntax-only", str(tmp / "main.cpp")], check=True)
+    (tmp / "app_test.cpp").write_text(r'''#include "main.cpp"
+#include <cassert>
+#include <stdexcept>
+#include <vector>
+int64_t test_now=1000000;
+static unsigned tick=0, scenario=0, feedback_index=0;
+static ControllerInput sample;
+static std::vector<int32_t> history;
+static int32_t decode(const Can::Frame &f) {
+ return int32_t((uint32_t(f.data[0])<<24)|(uint32_t(f.data[1])<<16)|
+                (uint32_t(f.data[2])<<8)|f.data[3]);
+}
+static int queue_read(void*q,void*v,unsigned) {
+ if(q==rc_input_queue) {
+  sample.frame.valid=true;
+  sample.frame.channels[config::SBUS_MODE_CHANNEL]=tick==0 || tick==33 ||
+    (scenario==1 && tick>=25) ? 172 : scenario==3 ? 1811 : 992;
+  sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=
+    tick==0 || tick==33 || scenario==3 || (scenario==1 && tick>=25) ? 992 : 1811;
+  sample.frame.channels[config::SBUS_STEERING_CHANNEL]=992;
+  // Four missing RC updates reach the 200 ms timeout at tick 24.
+  if(scenario==3 || tick<=20 || tick>=25)sample.received_at_us=test_now;
+  *static_cast<ControllerInput*>(v)=sample;
+  return 1;
+ }
+ if(q==nuc_input_queue && scenario==3 && (tick<=20 || tick>=25)) {
+  *static_cast<NucInput*>(v)={-10000,5000,test_now};return 1;
+ }
+ return 0;
+}
+static int feedback(Can::Frame &f) {
+ if(feedback_index==4){feedback_index=0;return ESP_ERR_TIMEOUT;}
+ f={};f.id=0x2901+feedback_index++;f.extended=true;f.dlc=8;
+ if(scenario==2 && tick>=25) f.data[7]=1;
+ return ESP_OK;
+}
+static void advance() {
+ assert(Can::all_sent.size()==4);
+ const auto output=decode(Can::all_sent.front());
+ history.push_back(output);
+ if(tick==24) assert(output<0); // first stop command retains the last setpoint
+ if(tick==26 && scenario==4)assert(output==0); // failed TX cancels ramp
+ if(tick==25 && (scenario==1 || scenario==2)) assert(output==0); // OFF/fault abort
+ if(tick>=30 && tick<=33) assert(output==0); // deadline and rearm hold
+ if(tick==34) {
+  if(scenario==0 || scenario==3)assert(output<0); // explicit rearm succeeds
+  throw std::runtime_error("done");
+ }
+ Can::all_sent.clear();++tick;test_now+=50000;
+ Can::fail_send=scenario==4 && tick==25;
+}
+int main() {
+ rc_input_queue=reinterpret_cast<void*>(1);
+ battery_input_queue=reinterpret_cast<void*>(2);
+ nuc_input_queue=reinterpret_cast<void*>(3);
+ test_queue_read=queue_read;test_tick=advance;Can::on_receive=feedback;
+ for(scenario=0;scenario<5;++scenario) {
+  tick=0;feedback_index=0;test_now=1000000;sample={};Can::fail_send=false;
+  Can::all_sent.clear();history.clear();
+  try {control_task(nullptr);} catch(const std::runtime_error&) {}
+  assert(history.size()==35);
+  if(scenario==0 || scenario==3) {
+   // Restored RC/NUC at tick 25 cannot interrupt deceleration or resume driving.
+   for(unsigned n=25;n<=30;++n)assert(history[n]>=history[n-1]);
+   assert(history[25]<0 && history[29]<0 && history[30]==0);
+  }
+ }
+}
+''')
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-I", str(tmp),
+                    str(tmp / "drive_control.cpp"), str(tmp / "cubemars_protocol.cpp"),
+                    str(root / "src/protocols/nuc_protocol.cpp"),
+                    str(tmp / "app_test.cpp"), "-o", str(tmp / "app_test")], check=True)
+    subprocess.run([str(tmp / "app_test")], check=True)
 print("Drive host tests passed")

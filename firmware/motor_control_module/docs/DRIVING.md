@@ -99,8 +99,9 @@ an unexpected stop; the periodic summary alone may miss brief faults.
 Manual driving now ramps both wheel commands together: approximately one second
 from zero to full configured speed, two seconds for full forward to full reverse.
 Pivot turns remain available. Returning both mixed commands to zero, disabling,
-or faults bypass/reset the ramp. Actual physical stopping depends on the motor
-controller; autonomous commands retain their existing upstream motion profile.
+or hardware faults bypass/reset the manual ramp. Command-source loss uses the
+separate short stop described below. Actual physical stopping depends on the
+motor controller; normal autonomous commands retain their upstream profile.
 
 ## Persistent CAN transmit diagnostics
 
@@ -110,8 +111,9 @@ counts split into slot exhaustion, mutex acquisition and driver enqueue.
 BUS DIAG reports driver state, TX/RX error counters, free driver queue entries,
 cumulative bus errors and dropped RX frames. Save two consecutive snapshots.
 Healthy motor feedback proves RX traffic; it does not prove successful TX.
-These diagnostics do not change speed, retry policy or automatically restart
-CAN. Keep SB OFF while investigating persistent transmission failures.
+Diagnostics do not change speed or retry policy. Bus-off or persistent send
+failure triggers the CAN restart described above. Keep SB OFF while investigating
+persistent transmission failures.
 
 ## Driver files
 
@@ -128,12 +130,12 @@ within the existing 200 ms timeout, checked every 50 ms control iteration.
 Repeated lost frames never renew this timeout. The SBUS log includes a cumulative
 `ignored_lost` count; this can rise without a mode change for isolated losses.
 
-An explicit failsafe still disarms and requests zero immediately. It is latched
-until a valid SB OFF/neutral frame so that a newer queue entry cannot hide the
-failsafe. Sustained input loss still disarms and requests zero immediately at
-timeout, with disable/neutral required before rearming. No stopping ramp or CAN
-recovery change is included in this step. Ignoring a lost frame briefly retains
-the previous motion request; this is not measured stopping-distance protection.
+An explicit failsafe disarms immediately and stays latched until a valid SB
+OFF/neutral frame so that a newer queue entry cannot hide it. Sustained loss
+also disarms at the 200 ms input timeout. Both now use the bounded connection
+stop below while motor feedback and CAN remain healthy. Ignoring a lost frame
+briefly retains the previous motion request; this is not measured stopping-distance
+protection.
 
 Raised-wheel test: upload the normal application, enable terminal logging, check
 OFF/neutral and healthy motor feedback, then use small manual commands. An
@@ -160,3 +162,32 @@ serial monitor does not reset the CAN controller.
 A disconnected CAN link cannot deliver a stop command. Measure and configure
 the motor controllers' own command watchdog separately; software restart does
 not shorten that independent timeout.
+
+## Short stop after command-source loss
+
+Normal joystick operation is unchanged. RC timeout/failsafe or NUC command timeout
+while driving disarms immediately and ramps the last enqueued left/right ERPM
+commands linearly to zero over `CONNECTION_STOP_DURATION_US` (300 ms). Both sides
+use the same factor, preserving their direction and ratio. This begins after
+loss detection: a 200 ms age timeout plus a 300 ms command ramp is approximately
+500 ms, with control-loop scheduling added. This is not a guaranteed physical
+stopping time or braking-current limit.
+
+Connection returning cannot interrupt, reverse or extend the stop. The gate stays
+reset throughout the ramp; after completion, fresh SB OFF with neutral sticks is
+required before manual/autonomous motion can resume. SB OFF, motor faults, stale
+motor feedback and enabled battery faults cancel the ramp and request zero
+immediately. Any failed CAN enqueue cancels it and disarms; a broken CAN link
+cannot carry the deceleration commands and relies on the motor controller.
+
+The monitor logs `CONNECTION STOP` at the start and completion; during the ramp
+its summary may show `DECELERATING: CONNECTION LOST` with driving BLOCKED.
+BLOCKED means new driving is inhibited; wheels may still be decelerating.
+
+Test with raised wheels at a small command and save the log. Turn off the radio
+transmitter, leaving CAN connected. Check a decreasing wheel speed followed by
+zero, and verify that restoring radio does not resume motion. Centre sticks,
+select SB OFF then MANUAL to rearm. Repeat at low reverse speed and while pivoting.
+A separate autonomy test should stop NUC command transmission with radio and CAN
+still active. Confirm SB OFF overrides the ramp. Hardware validation is pending;
+do not increase test speed until the low-speed stopping behavior is acceptable.

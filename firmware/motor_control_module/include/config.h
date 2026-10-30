@@ -55,6 +55,8 @@ inline constexpr int     GEAR_RATIO = 9;
 inline constexpr int32_t MAX_MOTOR_ERPM = 10300;
 // Manual command slew: zero to full speed takes one second.
 inline constexpr double MANUAL_RAMP_SECONDS = 1.0;
+// Command ramp after RC/NUC loss is detected; validate physically at low speed.
+inline constexpr int64_t CONNECTION_STOP_DURATION_US = 300000;
 inline constexpr double  TWO_PI = 6.28318530717958647692;
 inline constexpr int64_t CONTROLLER_INPUT_TIMEOUT_US = 200000;
 

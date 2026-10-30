@@ -29,6 +29,42 @@ int32_t velocity_to_erpm(double velocity_rad_s, bool negate)
 
 }  // namespace
 
+MotorErpm motor_erpm_from_wheels(WheelVelocities wheels)
+{
+  return {velocity_to_erpm(wheels.left_rad_s, true),
+          velocity_to_erpm(wheels.right_rad_s, false)};
+}
+
+bool controller_input_fresh(const ControllerInput & input, int64_t now_us)
+{
+  return input.frame.valid && !input.frame.frame_lost && !input.frame.failsafe &&
+    input.received_at_us > 0 && now_us >= input.received_at_us &&
+    now_us - input.received_at_us < config::CONTROLLER_INPUT_TIMEOUT_US;
+}
+
+void ConnectionStopRamp::start(MotorErpm previous_command, int64_t now_us)
+{
+  if (active_) return;
+  initial_.left = std::clamp(previous_command.left, -config::MAX_MOTOR_ERPM, config::MAX_MOTOR_ERPM);
+  initial_.right = std::clamp(previous_command.right, -config::MAX_MOTOR_ERPM, config::MAX_MOTOR_ERPM);
+  started_us_ = now_us;
+  active_ = initial_.left != 0 || initial_.right != 0;
+}
+
+MotorErpm ConnectionStopRamp::update(int64_t now_us)
+{
+  static_assert(config::CONNECTION_STOP_DURATION_US > 0);
+  if (!active_) return {};
+  const int64_t elapsed = now_us - started_us_;
+  if (elapsed < 0 || elapsed >= config::CONNECTION_STOP_DURATION_US) {
+    reset();
+    return {};
+  }
+  const double remaining = 1.0 - double(elapsed) / config::CONNECTION_STOP_DURATION_US;
+  return {static_cast<int32_t>(initial_.left * remaining),
+          static_cast<int32_t>(initial_.right * remaining)};
+}
+
 ControllerInput ControllerInputFilter::update(const ControllerInput & input)
 {
   if (input.frame.failsafe) {
@@ -228,7 +264,6 @@ bool send_drive(
   Can & can, double left_velocity_rad_s, double right_velocity_rad_s,
   SendFailure & first_failure)
 {
-  return send_drive_erpm(
-    can, velocity_to_erpm(left_velocity_rad_s, true),
-    velocity_to_erpm(right_velocity_rad_s, false), first_failure);
+  const auto command = motor_erpm_from_wheels({left_velocity_rad_s, right_velocity_rad_s});
+  return send_drive_erpm(can, command.left, command.right, first_failure);
 }

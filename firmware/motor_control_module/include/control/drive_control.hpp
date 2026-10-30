@@ -52,6 +52,27 @@ struct WheelVelocities
   double right_rad_s = 0.0;
 };
 
+struct MotorErpm {
+  int32_t left = 0;
+  int32_t right = 0;
+};
+
+MotorErpm motor_erpm_from_wheels(WheelVelocities wheels);
+bool controller_input_fresh(const ControllerInput & input, int64_t now_us);
+
+// Fixed deadline: returning connection cannot restart or extend the ramp.
+class ConnectionStopRamp {
+public:
+  void start(MotorErpm previous_command, int64_t now_us);
+  MotorErpm update(int64_t now_us);
+  void reset() { active_ = false; initial_ = {}; }
+  bool active() const { return active_; }
+private:
+  MotorErpm initial_{};
+  int64_t started_us_ = 0;
+  bool active_ = false;
+};
+
 class ManualRamp {
 public:
   WheelVelocities update(WheelVelocities target, double elapsed_s);
