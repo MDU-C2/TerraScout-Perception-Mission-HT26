@@ -16,7 +16,7 @@ This replaces the flashed application with the battery test; normal vehicle
 control is not running during this test.
 The test uses 1 Mbit/s, ID `0x01109216`, TX GPIO10 and RX GPIO11 for the
 separate battery transceiver. Connect GPIO10 to the transceiver TXD input and
-GPIO11 to its RXD output. Use GPIO labels, not header position numbers. Motor CAN uses TX GPIO6/RX GPIO7 and radio SBUS
+GPIO11 to its RXD output. Use GPIO labels, not header position numbers. Motor CAN uses TX GPIO7/RX GPIO6 and radio SBUS
 uses GPIO22. These monitor pins are set by `BMS_MONITOR_*_PIN` in
 platformio.ini; they do not enable battery monitoring in the driving application.
 
@@ -49,7 +49,7 @@ DroneCAN BatteryInfo. Hardware compatibility remains unverified.
 ## Combined driving and battery monitor
 
 Upload `drive-monitor` to run the normal driving loop and a separate battery CAN
-task. This build uses motor TX GPIO6/RX GPIO7, receiver GPIO22, and battery TX
+task. This build uses motor TX GPIO7/RX GPIO6, receiver GPIO22, and battery TX
 GPIO10/RX GPIO11 at 1 Mbit/s. The installed ESP32-C6 SDK supports two on-chip
 TWAI controllers. Keep the two physical CAN buses separate with their respective
 transceivers and termination.

@@ -24,7 +24,7 @@ and both monitor displays. Input is rescaled smoothly outside each band.
 
 The RadioMaster receiver connects to SBUS RX GPIO22. It uses CH3 (index 2)
 for throttle and CH1 (index 0) for steering.
-Motor CAN runs at 1 Mbit/s on configured GPIO6 TX / GPIO7 RX. Motor IDs are
+Motor CAN runs at 1 Mbit/s on configured GPIO7 TX / GPIO6 RX. Motor IDs are
 1/3 left, 2/4 right. Speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).
 
