@@ -252,10 +252,11 @@ int main() {
     assert(manual_wheel_velocities(mid+config::SBUS_STEERING_DEADBAND,
                                    mid-config::SBUS_STEERING_DEADBAND,wheels));
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
-    assert(manual_wheel_velocities(max,mid,wheels));
+    // Current transmitter calibration: low raw throttle is physical forward.
+    assert(manual_wheel_velocities(min,mid,wheels));
     assert(wheels.left_rad_s>0 && wheels.left_rad_s==wheels.right_rad_s);
     const double limit=wheels.left_rad_s;
-    assert(manual_wheel_velocities(min,mid,wheels));
+    assert(manual_wheel_velocities(max,mid,wheels));
     assert(wheels.left_rad_s<0 && wheels.left_rad_s==wheels.right_rad_s);
     assert(manual_wheel_velocities(mid,max,wheels));
     assert(wheels.left_rad_s==-wheels.right_rad_s);
@@ -275,7 +276,7 @@ int main() {
         assert(manual_wheel_velocities(boundary,mid,wheels));
         assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
         assert(manual_wheel_velocities(boundary+sign,mid,wheels));
-        assert(wheels.left_rad_s*sign>0 && wheels.right_rad_s*sign>0);
+        assert(wheels.left_rad_s*sign<0 && wheels.right_rad_s*sign<0);
     }
     assert(manual_wheel_velocities(mid+config::SBUS_THROTTLE_DEADBAND,mid,wheels));
     assert(wheels.left_rad_s==0 && wheels.right_rad_s==0);
@@ -289,8 +290,8 @@ int main() {
     wider_gate.update(rc);
     rc.frame.channels[config::SBUS_MODE_CHANNEL]=992;
     assert(wider_gate.update(rc)==DriveMode::MANUAL);
-    // Forward throttle produces matching wheel directions after motor inversion.
-    assert(manual_wheel_velocities(max,mid,wheels));
+    // Calibrated forward throttle produces the physical motor installation signs.
+    assert(manual_wheel_velocities(min,mid,wheels));
     can.sent.clear();
     assert(send_drive(can,wheels.left_rad_s,wheels.right_rad_s,failure));
     assert(value(can.sent[0])<0 && value(can.sent[2])>0);
@@ -323,7 +324,7 @@ static int queue_read(void*q,void*v,unsigned) {
   sample.frame.channels[config::SBUS_MODE_CHANNEL]=tick==0 || tick==33 ||
     (scenario==1 && tick>=25) ? 172 : scenario==3 ? 1811 : 992;
   sample.frame.channels[config::SBUS_THROTTLE_CHANNEL]=
-    tick==0 || tick==33 || scenario==3 || (scenario==1 && tick>=25) ? 992 : 1811;
+    tick==0 || tick==33 || scenario==3 || (scenario==1 && tick>=25) ? 992 : 172;
   sample.frame.channels[config::SBUS_STEERING_CHANNEL]=992;
   // Four missing RC updates reach the 200 ms timeout at tick 24.
   if(scenario==3 || tick<=20 || tick>=25)sample.received_at_us=test_now;

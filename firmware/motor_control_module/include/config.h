@@ -31,6 +31,8 @@ inline constexpr uint16_t    SBUS_CHANNEL_MAX = 1811;
 // Approximately 20% of centre-to-end travel (819-820 raw SBUS counts).
 inline constexpr int32_t     SBUS_THROTTLE_DEADBAND = 164;
 inline constexpr int32_t     SBUS_STEERING_DEADBAND = 60;
+// Manual throttle calibration: reverse the axis for the current transmitter.
+inline constexpr int        SBUS_THROTTLE_SIGN = -1;
 // Positive steering requests a right turn. Change to -1 if the axis is reversed.
 inline constexpr int        SBUS_STEERING_SIGN = 1;
 inline constexpr size_t      SBUS_UART_RX_BUFFER = 256;

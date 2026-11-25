@@ -23,7 +23,11 @@ These bands produce zero input and are shared by arming, failsafe recovery
 and both monitor displays. Input is rescaled smoothly outside each band.
 
 The RadioMaster receiver connects to SBUS RX GPIO22. It uses CH3 (index 2)
-for throttle and CH1 (index 0) for steering.
+for throttle and CH1 (index 0) for steering. The current transmitter uses
+`SBUS_THROTTLE_SIGN=-1`: decreasing raw throttle requests forward wheel motion.
+This calibration applies only to the manual throttle axis; steering and physical
+motor/NUC direction conventions are unchanged. Confirm forward/reverse at a small
+command with the wheels raised after changing receiver or transmitter settings.
 Motor CAN runs at 1 Mbit/s on configured GPIO7 TX / GPIO6 RX. Motor IDs are
 1/3 left, 2/4 right. Speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).

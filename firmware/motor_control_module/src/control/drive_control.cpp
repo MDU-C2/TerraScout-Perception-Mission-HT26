@@ -146,12 +146,13 @@ bool manual_wheel_velocities(uint16_t throttle, uint16_t steering,
                              WheelVelocities & output)
 {
   output = {};
+  static_assert(config::SBUS_THROTTLE_SIGN == 1 || config::SBUS_THROTTLE_SIGN == -1);
   static_assert(config::SBUS_STEERING_SIGN == 1 || config::SBUS_STEERING_SIGN == -1);
   if (throttle < config::SBUS_CHANNEL_MIN || throttle > config::SBUS_CHANNEL_MAX ||
       steering < config::SBUS_CHANNEL_MIN || steering > config::SBUS_CHANNEL_MAX) {
     return false;
   }
-  const double forward = sbus_to_wheel_velocity(throttle, config::SBUS_THROTTLE_DEADBAND);
+  const double forward = sbus_to_wheel_velocity(throttle, config::SBUS_THROTTLE_DEADBAND) * config::SBUS_THROTTLE_SIGN;
   const double turn = sbus_to_wheel_velocity(steering, config::SBUS_STEERING_DEADBAND) * config::SBUS_STEERING_SIGN;
   double left = forward + turn;
   double right = forward - turn;
