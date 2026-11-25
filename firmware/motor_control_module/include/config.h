@@ -9,15 +9,15 @@
 namespace config {
 
 // CAN
-inline constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_5;
-inline constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_4;
+inline constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_6;
+inline constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_7;
 inline constexpr uint32_t   CAN_BITRATE = 1000000;
 inline constexpr int64_t    CAN_SEND_FAILURE_TIMEOUT_US = 1000000;
 inline constexpr int64_t    MOTOR_FEEDBACK_TIMEOUT_US = 500000;
 
 // SBUS
 inline constexpr uart_port_t SBUS_UART = UART_NUM_1;
-inline constexpr gpio_num_t  SBUS_RX_PIN = GPIO_NUM_6;
+inline constexpr gpio_num_t  SBUS_RX_PIN = GPIO_NUM_22;
 inline constexpr uint8_t     SBUS_MODE_CHANNEL = 5;
 inline constexpr uint8_t     SBUS_THROTTLE_CHANNEL = 2;
 inline constexpr uint8_t     SBUS_STEERING_CHANNEL = 0;
@@ -71,8 +71,8 @@ inline constexpr bool BATTERY_CAN_ENABLED = false;
 inline constexpr bool BATTERY_PROTECTION_ENABLED = true;
 inline constexpr bool COMPACT_DRIVE_MONITOR = false;
 #endif
-inline constexpr gpio_num_t BATTERY_CAN_TX_PIN = static_cast<gpio_num_t>(11);
-inline constexpr gpio_num_t BATTERY_CAN_RX_PIN = static_cast<gpio_num_t>(10);
+inline constexpr gpio_num_t BATTERY_CAN_TX_PIN = static_cast<gpio_num_t>(10);
+inline constexpr gpio_num_t BATTERY_CAN_RX_PIN = static_cast<gpio_num_t>(11);
 inline constexpr uint32_t BATTERY_CAN_BITRATE = 1000000;
 
 }  // namespace config

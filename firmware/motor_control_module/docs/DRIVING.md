@@ -22,8 +22,9 @@ Steering neutral remains 992 ±60 counts (932 through 1052 inclusive).
 These bands produce zero input and are shared by arming, failsafe recovery
 and both monitor displays. Input is rescaled smoothly outside each band.
 
-The RadioMaster uses CH3 (index 2) for throttle and CH1 (index 0) for steering.
-Motor CAN runs at 1 Mbit/s on configured GPIO5 TX / GPIO4 RX. Motor IDs are
+The RadioMaster receiver connects to SBUS RX GPIO22. It uses CH3 (index 2)
+for throttle and CH1 (index 0) for steering.
+Motor CAN runs at 1 Mbit/s on configured GPIO6 TX / GPIO7 RX. Motor IDs are
 1/3 left, 2/4 right. Speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).
 
@@ -59,7 +60,7 @@ Use the ESP32 native USB port for the serial monitor.
 ## Separate battery bus
 
 The default `esp32-c6-devkitm-1` build keeps `BATTERY_CAN_ENABLED=false`.
-Battery pins are TX GPIO11/RX GPIO10, using a separate transceiver and bus.
+Battery pins are TX GPIO10/RX GPIO11, using a separate transceiver and bus.
 
 Use `drive-monitor` for the first combined test: it enables battery reception and
 compact once-per-second logs with `BATTERY_PROTECTION_ENABLED=false`. Missing,

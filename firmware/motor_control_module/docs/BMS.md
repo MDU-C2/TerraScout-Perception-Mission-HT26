@@ -14,16 +14,16 @@ Replace YOUR_PORT with the attached ESP32 port (for example a `/dev/cu.*` path
 on macOS). Exit the monitor with Ctrl+C before uploading again.
 This replaces the flashed application with the battery test; normal vehicle
 control is not running during this test.
-The test uses 1 Mbit/s, ID `0x01109216`, TX GPIO11 and RX GPIO10 for the
-separate battery transceiver. Connect GPIO11 to the transceiver TXD input and
-GPIO10 to its RXD output. Use GPIO labels, not header position numbers. Motor CAN remains TX GPIO5/RX GPIO4 and radio SBUS
-remains GPIO6. These monitor pins are set by `BMS_MONITOR_*_PIN` in
+The test uses 1 Mbit/s, ID `0x01109216`, TX GPIO10 and RX GPIO11 for the
+separate battery transceiver. Connect GPIO10 to the transceiver TXD input and
+GPIO11 to its RXD output. Use GPIO labels, not header position numbers. Motor CAN uses TX GPIO6/RX GPIO7 and radio SBUS
+uses GPIO22. These monitor pins are set by `BMS_MONITOR_*_PIN` in
 platformio.ini; they do not enable battery monitoring in the driving application.
 
-GPIO10 (RX) and GPIO11 (TX) are exposed on the Waveshare ESP32-C6-DEV-KIT-N8
-headers and unused by the current firmware. They avoid the ESP32-C6 strapping
+GPIO11 (RX) and GPIO10 (TX) are exposed on the Waveshare ESP32-C6-DEV-KIT-N8
+headers and do not conflict with the motor CAN or SBUS assignments. They avoid the ESP32-C6 strapping
 pins (GPIO4, GPIO5, GPIO8, GPIO9 and GPIO15), native USB pins (GPIO12/13),
-radio input (GPIO6) and the onboard RGB LED (GPIO8).
+radio input (GPIO22) and the onboard RGB LED (GPIO8).
 See the [Espressif pin documentation](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitm-1/user_guide.html)
 and [Waveshare schematic](https://files.waveshare.com/wiki/ESP32-C6-DEV-KIT-N8/ESP32-C6-DEV-KIT-N8-Schematic.pdf).
 Power down motor power and ESP32 USB before changing wiring. Keep transceiver
@@ -49,8 +49,8 @@ DroneCAN BatteryInfo. Hardware compatibility remains unverified.
 ## Combined driving and battery monitor
 
 Upload `drive-monitor` to run the normal driving loop and a separate battery CAN
-task. This build uses motor TX GPIO5/RX GPIO4, receiver GPIO6, and battery TX
-GPIO11/RX GPIO10 at 1 Mbit/s. The installed ESP32-C6 SDK supports two on-chip
+task. This build uses motor TX GPIO6/RX GPIO7, receiver GPIO22, and battery TX
+GPIO10/RX GPIO11 at 1 Mbit/s. The installed ESP32-C6 SDK supports two on-chip
 TWAI controllers. Keep the two physical CAN buses separate with their respective
 transceivers and termination.
 
@@ -152,7 +152,7 @@ For a shared bus, use one dispatcher instead of competing receive consumers.
 
 The explicit CMake source lists include `protocols/bms_interface.cpp`. Normal driving now has
 an optional separate-bus battery task, disabled in the default build. The
-`drive-monitor` build enables it on GPIO11/10 for observation only. See
+`drive-monitor` build enables it on TX GPIO10/RX GPIO11 for observation only. See
 [DRIVING.md](DRIVING.md) for driving behavior. Combined hardware verification
 is still required.
 

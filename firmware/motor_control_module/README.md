@@ -58,7 +58,7 @@ of Git. `sdkconfig.defaults` and the tracked normal sdkconfig are intentional.
 `include/config.h` is the source of truth for pins, motor IDs, ERPM limits,
 receiver deadband, and timeouts. Speed is electrical RPM, not wheel RPM.
 Normal driving keeps battery CAN disabled. `drive-monitor` enables the separate
-battery bus on TX GPIO11/RX GPIO10 in observation-only mode, with battery
+battery bus on TX GPIO10/RX GPIO11 in observation-only mode, with battery
 protection disabled explicitly. See [BMS.md](docs/BMS.md) for combined test commands.
 
 Known investigations remain: intermittent CAN TX timeouts; hardware validation

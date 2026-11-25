@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="terrascout-drive-") as directory:
     (tmp / "driver").mkdir()
     (tmp / "driver/gpio.h").write_text("""#pragma once
 using gpio_num_t=int;
-enum {GPIO_NUM_4=4,GPIO_NUM_5=5,GPIO_NUM_6=6,GPIO_NUM_17=17,GPIO_NUM_18=18};
+enum {GPIO_NUM_4=4,GPIO_NUM_5=5,GPIO_NUM_6=6,GPIO_NUM_7=7,GPIO_NUM_17=17,GPIO_NUM_18=18,GPIO_NUM_22=22};
 """)
     (tmp / "driver/uart.h").write_text("""#pragma once
 using uart_port_t=int; enum {UART_NUM_0=0,UART_NUM_1=1};
