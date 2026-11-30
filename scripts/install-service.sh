@@ -16,8 +16,6 @@ CAN_INTERFACES="$(python3 -c '
 import sys, yaml
 values = yaml.safe_load(open(sys.argv[1]))[sys.argv[2]]
 names = [value for key, value in values.items() if key.endswith("_can_interface")]
-if not names:
-    sys.exit(f"entry {sys.argv[2]} has no *_can_interface key")
 print(" ".join(names))
 ' "${SAGE_DIR}/site.yaml" "${TARGET}")" \
   || { echo "install failed: operation: read the CAN interfaces of ${TARGET} from ${SAGE_DIR}/site.yaml; cause: reported above" >&2; exit 1; }

@@ -107,6 +107,13 @@ an optional separate-bus battery task, disabled by default with both GPIOs
 unset. See [DRIVING.md](DRIVING.md) before enabling it. ESP32 build and hardware
 verification are still required.
 
+When the normal driving firmware has the battery task enabled, its latest
+decoded sample and freshness/fault state are included in the 72-byte UART
+telemetry packet described in [DRIVING.md](DRIVING.md). The ROS bridge publishes
+the measurements as `sensor_msgs/msg/BatteryState` and health/fault flags in
+`diagnostic_msgs/msg/DiagnosticArray`. With the default disabled battery CAN
+configuration, the bridge correctly reports the BMS as unavailable.
+
 Run software tests without ESP-IDF or battery hardware:
 
 ```sh

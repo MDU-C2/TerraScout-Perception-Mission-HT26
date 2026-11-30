@@ -9,8 +9,8 @@
 namespace config {
 
 // CAN
-inline constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_5;
-inline constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_4;
+inline constexpr gpio_num_t CAN_TX_PIN = GPIO_NUM_6;
+inline constexpr gpio_num_t CAN_RX_PIN = GPIO_NUM_7;
 inline constexpr uint32_t   CAN_BITRATE = 1000000;
 inline constexpr uint32_t   MOTOR_COMMAND = 3;
 inline constexpr int64_t    CAN_SEND_FAILURE_TIMEOUT_US = 1000000;
@@ -18,7 +18,7 @@ inline constexpr int64_t    MOTOR_FEEDBACK_TIMEOUT_US = 500000;
 
 // SBUS
 inline constexpr uart_port_t SBUS_UART = UART_NUM_1;
-inline constexpr gpio_num_t  SBUS_RX_PIN = GPIO_NUM_6;
+inline constexpr gpio_num_t  SBUS_RX_PIN = GPIO_NUM_22;
 inline constexpr uint8_t     SBUS_MODE_CHANNEL = 5;
 inline constexpr uint8_t     SBUS_THROTTLE_CHANNEL = 2;
 inline constexpr uint8_t     SBUS_STEERING_CHANNEL = 0;
@@ -51,6 +51,8 @@ inline constexpr uint8_t MOTOR_REAR_LEFT = 3;
 inline constexpr uint8_t MOTOR_REAR_RIGHT = 4;
 inline constexpr int     POLE_PAIRS = 21;
 inline constexpr int     GEAR_RATIO = 9;
+inline constexpr double  WHEEL_SEPARATION_M = 0.96;
+inline constexpr double  WHEEL_RADIUS_M = 0.175;
 inline constexpr int32_t MAX_MOTOR_ERPM = 5000;
 // Manual command slew: zero to full speed takes one second.
 inline constexpr double MANUAL_RAMP_SECONDS = 1.0;
