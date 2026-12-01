@@ -1,0 +1,9 @@
+/**:
+  ros__parameters:
+    gear_ratio: 9
+    pole_pairs: 21
+    cmd_vel_topic: cmd_vel
+    baud_rate: 115200
+    command_timeout: 0.2
+    status_timeout: 0.5
+    publish_period: 0.05

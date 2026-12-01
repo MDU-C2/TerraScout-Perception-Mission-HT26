@@ -85,38 +85,6 @@ def tf_edges(manifest: Manifest, process: Process) -> Iterator[tuple[str, str]]:
             yield "odom", "vrtk_link"
     if process.executable == "odom_converter.py" and values.get("publish_tf", True):
         yield values.get("odom_frame", "odom"), values.get("base_frame", "base_link")
-    if process.executable == "ros2_control_node":
-        drive = parameters(manifest, process.params, "diff_drive_controller")
-        if drive.get("enable_odom_tf", True):
-            yield drive["odom_frame_id"], drive["base_frame_id"]
-
-
-def test_fixposition_tf_isolation_is_opt_in_and_complete():
-    from fleet_config.model import Features
-
-    def make_unit(isolated: bool, site=None):
-        robot = SimpleNamespace(features=Features(isolate_fixposition_tf=isolated))
-        return SimpleNamespace(
-            id="terrascout1", site=site or {}, resolved_robot=lambda: robot
-        )
-
-    original = fixposition_tf_remaps(make_unit(False))
-    assert original["/tf"] == "tf"
-    assert original["/tf_static"] == "tf_static"
-
-    # Even a leftover legacy site.yaml switch cannot change the original
-    # physical target. Only a Features flag on this target may isolate TF.
-    legacy_site = fixposition_tf_remaps(
-        make_unit(False, {"isolate_fixposition_tf": "true"})
-    )
-    assert legacy_site["/tf"] == "tf"
-    assert legacy_site["/tf_static"] == "tf_static"
-
-    isolated = fixposition_tf_remaps(make_unit(True))
-    assert isolated["/tf"] == "fixposition/tf_isolated"
-    assert isolated["/tf_static"] == "fixposition/tf_static_isolated"
-
-
 def test_twist_mux_locks_have_positive_timeouts(rendered):
     for manifest in unit_manifests(rendered):
         for process in manifest.processes:
@@ -128,6 +96,17 @@ def test_twist_mux_locks_have_positive_timeouts(rendered):
                 assert lock["timeout"] > 0, (
                     f"{manifest.unit} twist_mux lock {name} timeout {lock['timeout']}"
                 )
+
+
+def test_terrascout_uses_esp32_bridge_instead_of_host_can_drivers(rendered):
+    for manifest in unit_manifests(rendered):
+        executables = {process.executable for process in manifest.processes}
+        assert "battery_monitor.py" not in executables
+        assert "ros2_control_node" not in executables
+        if "fixposition_driver_ros2_exec" in executables:
+            assert "esp32_motor_bridge.py" in executables
+        if "gnss_shim.py" in executables:
+            assert "simulated_battery.py" in executables
 
 
 def test_collision_monitor_polygons_are_enabled(rendered):

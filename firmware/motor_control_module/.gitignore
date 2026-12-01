@@ -7,3 +7,4 @@
 # Generated configuration for standalone diagnostic environments
 sdkconfig.bms-monitor
 sdkconfig.rc-monitor
+sdkconfig.drive-monitor

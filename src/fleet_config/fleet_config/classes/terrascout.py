@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from fleet_config.checks import (
@@ -43,7 +44,7 @@ from fleet_config.model import (
     SourceFile,
     site_value,
 )
-from fleet_config.paths import FOXGLOVE_BRIDGE_PARAMS_FILE, params_path
+from fleet_config.paths import FOXGLOVE_BRIDGE_PARAMS_FILE, SOURCE_ROOT, params_path
 from fleet_config.unit import UnitContext
 from fleet_unit.manifest import (
     ExitProbe,
@@ -73,8 +74,13 @@ URDF_MODEL = "urdf/scout.urdf.xacro"
 GEOMETRY = SourceFile(DESCRIPTION_PACKAGE, "config/geometry.yaml")
 NAV2_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/nav2.yaml")
 GROUND_SEG_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/ground_seg.yaml")
+<<<<<<< HEAD
 FAST_LIO_SIM_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_sim.yaml")
 CONTROLLERS_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/controllers.yaml")
+=======
+ESP32_MOTOR_BRIDGE_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/esp32_motor_bridge.yaml")
+ESP32_FIRMWARE_CONFIG = SOURCE_ROOT.parent / "firmware/motor_control_module/include/config.h"
+>>>>>>> feature/vilma-motor-control-bms
 COSTMAPS = ("global_costmap", "local_costmap")
 GLOBAL_COSTMAP_KEYS = (UNIT_PLACEHOLDER, "global_costmap", "global_costmap", "ros__parameters")
 COLLISION_MONITOR = "collision_monitor"
@@ -92,7 +98,6 @@ DATUM_TOPIC = "fixposition/datum"
 POSITION_TYPE = "sensor_msgs/msg/NavSatFix"
 
 CAPABILITIES = (
-    "battery_monitor",
     "camera",
     "diff_drive",
     "fixposition",
@@ -139,11 +144,6 @@ NAV2_LOG_BUFFER_VARIABLE = "RCUTILS_LOGGING_BUFFERED_STREAM"
 
 ROBOT_SPAWN = "robot_spawn"
 ROBOT_STATE_PUBLISHER = "robot_state_publisher"
-ROS2_CONTROL_NODE = "ros2_control_node"
-CONTROLLER_MANAGER = "controller_manager"
-DIFF_DRIVE_CONTROLLER = "diff_drive_controller"
-JOINT_STATE_BROADCASTER = "joint_state_broadcaster"
-CONTROLLERS_PARAMS = params_path("controllers.yaml")
 MISSION_SERVER = "mission_server"
 KEEPOUT_SERVER = "keepout_server"
 
@@ -265,10 +265,9 @@ BATTERY_REMAPS: Mapping[str, str] = {"safety_stop": SAFETY_STOP_TOPIC}
 
 
 def robot_description(unit: UnitContext) -> RobotDescription:
-    arguments = {"namespace": unit.namespace}
-    if unit.mode == PHYSICAL:
-        arguments["can_interface"] = site_value(unit.site, unit.id, "drive_can_interface")
-    return RobotDescription(package=DESCRIPTION_PACKAGE, path=URDF_MODEL, arguments=arguments)
+    return RobotDescription(
+        package=DESCRIPTION_PACKAGE, path=URDF_MODEL, arguments={"namespace": unit.namespace}
+    )
 
 
 def ground_spawn(unit: UnitContext) -> Process:
@@ -630,7 +629,7 @@ def imu_processes(unit: UnitContext, after: list[str]) -> list[Process]:
     ]
 
 
-def battery_processes(unit: UnitContext, after: list[str]) -> list[Process]:
+def platform_status_processes(unit: UnitContext, after: list[str]) -> list[Process]:
     if unit.mode == SIMULATION:
         return [
             node(
@@ -647,12 +646,15 @@ def battery_processes(unit: UnitContext, after: list[str]) -> list[Process]:
         ]
     return [
         node(
-            BATTERY,
+            "esp32_motor_bridge",
             package=HARDWARE_PACKAGE,
-            executable="battery_monitor.py",
-            node_name=BATTERY,
+            executable="esp32_motor_bridge.py",
+            node_name="esp32_motor_bridge",
             namespace=unit.namespace,
-            params=(params_path("battery.yaml"),),
+            params=(params_path("esp32_motor_bridge.yaml"),),
+            param_values={
+                "serial_port": site_value(unit.site, unit.id, "motor_controller_serial_port")
+            },
             remaps=BATTERY_REMAPS,
             after=after,
             ready=MessageProbe(f"/{unit.namespace}/battery_state"),
@@ -667,7 +669,7 @@ def hardware_processes(unit: UnitContext, after: list[str]) -> list[Process]:
         + [ground_segmentation(unit, after)]
         + gnss_processes(unit, after)
         + imu_processes(unit, after)
-        + battery_processes(unit, after)
+        + platform_status_processes(unit, after)
     )
 
 
@@ -680,6 +682,7 @@ def clock_sync(after: list[str]) -> Process:
     )
 
 
+<<<<<<< HEAD
 def drive_controller_remaps(unit: UnitContext) -> dict[str, str]:
     """Keep wheel odometry on /odom until the coordinated LIO handover.
 
@@ -732,10 +735,11 @@ def ros2_control_processes(unit: UnitContext) -> list[Process]:
     ]
 
 
+=======
+>>>>>>> feature/vilma-motor-control-bms
 def localization_processes(unit: UnitContext, after: list[str]) -> list[Process]:
     processes = [robot_state_publisher(unit, after)]
     processes += hardware_processes(unit, after)
-    processes += ros2_control_processes(unit)
     if unit.mode == SIMULATION:
         processes.append(lidar_filter(unit, "lidar_filter", [*after, "gz_bridge"]))
     return processes
@@ -1075,11 +1079,14 @@ def unit_files(unit: UnitContext) -> dict[str, SourceFile]:
     else:
         files["gnss.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/gnss.yaml")
         files["imu_aux.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/imu_aux.yaml")
-        files["battery.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/battery.yaml")
         files["lidar_primary.json"] = SourceFile(HARDWARE_PACKAGE, "config/lidar_primary.json")
+<<<<<<< HEAD
         files["controllers.yaml"] = CONTROLLERS_CONFIG
         if unit.deployment == "physical-jetson-nuc":
             files["fast_lio_physical.yaml"] = SourceFile(NAVIGATION_PACKAGE,"config/fast_lio_physical.yaml",)
+=======
+        files["esp32_motor_bridge.yaml"] = ESP32_MOTOR_BRIDGE_CONFIG
+>>>>>>> feature/vilma-motor-control-bms
     files[FOXGLOVE_BRIDGE_PARAMS_FILE] = SourceFile(
         MISSION_PACKAGE, f"config/{unit.mode}/foxglove_bridge.yaml"
     )
@@ -1110,18 +1117,27 @@ def check() -> None:
                 "the polygon is not listed in polygons or is not enabled",
             )
         check_footprint_covers(nav2, (*monitor_keys, polygon, "points"), length, width)
-    controllers = CONTROLLERS_CONFIG.resolve()
-    drive = value_at(
-        read_yaml(controllers),
-        (UNIT_PLACEHOLDER, DIFF_DRIVE_CONTROLLER, "ros__parameters"),
-        controllers,
-    )
-    for key, geometry_key in (("wheel_radius", "radius"), ("wheel_separation", "separation")):
+    try:
+        firmware_config = ESP32_FIRMWARE_CONFIG.read_text()
+    except OSError as exc:
+        raise RenderError(
+            f"read ESP32 drivetrain geometry from {ESP32_FIRMWARE_CONFIG}", exc
+        ) from exc
+    for key, geometry_key in (
+        ("WHEEL_RADIUS_M", "radius"),
+        ("WHEEL_SEPARATION_M", "separation"),
+    ):
+        match = re.search(rf"\b{key}\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*;", firmware_config)
+        if match is None:
+            raise RenderError(
+                f"read {key} from {ESP32_FIRMWARE_CONFIG}",
+                "the firmware configuration has no numeric value",
+            )
         check_equal(
-            f"{DIFF_DRIVE_CONTROLLER} {key} against {geometry_file}",
-            value_at(drive, (key,), controllers),
+            f"ESP32 firmware {key} against {geometry_file}",
+            float(match.group(1)),
             value_at(wheel, (geometry_key,), geometry_file),
-            controllers,
+            ESP32_FIRMWARE_CONFIG,
         )
     ground_seg = GROUND_SEG_CONFIG.resolve()
     lidar_height = value_at(geometry, ("base_height",), geometry_file) + value_at(

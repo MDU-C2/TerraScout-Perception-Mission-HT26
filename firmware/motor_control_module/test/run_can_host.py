@@ -8,8 +8,8 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="terrascout-can-") as directory:
     tmp = Path(directory)
-    shutil.copy(root / "include/can.hpp", tmp / "can.hpp")
-    shutil.copy(root / "src/can.cpp", tmp / "can.cpp")
+    shutil.copy(root / "include/drivers/can.hpp", tmp / "can.hpp")
+    shutil.copy(root / "src/drivers/can.cpp", tmp / "can.cpp")
     (tmp / "mock.hpp").write_text(r'''#pragma once
 #include <cstdint>
 #include <cstddef>
@@ -47,7 +47,11 @@ struct twai_rx_done_event_data_t{};
 struct twai_tx_done_event_data_t{const twai_frame_t* done_tx_frame; bool is_tx_success=true;};
 struct twai_node_status_t {int state=0; uint16_t tx_error_count=0,rx_error_count=0;uint32_t tx_queue_remaining=0;};
 struct twai_node_record_t {uint32_t bus_err_num=0;};
-inline int twai_node_get_info(void*,twai_node_status_t*,twai_node_record_t*){return 0;}
+inline int driver_state=0;
+inline int twai_node_get_info(void*,twai_node_status_t*s,twai_node_record_t*){
+ if(s) s->state=driver_state;
+ return 0;
+}
 struct twai_state_change_event_data_t{int new_sta;};
 constexpr int TWAI_ERROR_BUS_OFF=1;
 struct twai_onchip_node_config_t {
@@ -63,12 +67,25 @@ struct twai_event_callbacks_t {
 };
 inline twai_event_callbacks_t callbacks;inline void* context;
 inline std::vector<const twai_frame_t*> pending;
-inline int last_timeout=-1;
-inline int twai_new_node_onchip(const twai_onchip_node_config_t*,void**node){*node=reinterpret_cast<void*>(1);return 0;}
+inline int last_timeout=-1, delete_error=ESP_OK, create_error=ESP_OK;
+inline unsigned deletions=0, creations=0;
+inline twai_onchip_node_config_t last_config;
+
+inline int twai_new_node_onchip(const twai_onchip_node_config_t*c,void**node){
+ ++creations;last_config=*c;
+ if(create_error!=ESP_OK)return create_error;
+ *node=reinterpret_cast<void*>(1);return 0;
+}
 inline int twai_node_register_event_callbacks(void*,const twai_event_callbacks_t*c,void*ctx){callbacks=*c;context=ctx;return 0;}
-inline int twai_node_enable(void*){return 0;}
-inline int twai_node_disable(void*){return 0;}
-inline int twai_node_delete(void*){pending.clear();return 0;}
+inline int twai_node_enable(void*){driver_state=0;return 0;}
+inline int twai_node_disable(void*){
+ if(driver_state==TWAI_ERROR_BUS_OFF)return ESP_ERR_INVALID_STATE;
+ driver_state=TWAI_ERROR_BUS_OFF;return 0;
+}
+inline int twai_node_delete(void*){
+ if(delete_error!=ESP_OK)return delete_error;
+ ++deletions;pending.clear();return 0;
+}
 inline int twai_node_transmit(void*,const twai_frame_t*f,int timeout){
  last_timeout=timeout;
  if(pending.size()>=2)return ESP_ERR_TIMEOUT;
@@ -108,6 +125,40 @@ int main(){
  assert(can.send(0x800,c,4,false,0)==ESP_ERR_INVALID_ARG);
  assert(can.send(0x301,nullptr,4,true,0)==ESP_ERR_INVALID_ARG);
  assert(can.send(0x301,c,9,true,0)==ESP_ERR_INVALID_ARG);
+ // Simulate a driver dropping pending frames without TX-done callbacks.
+ // All three wrapper slots eventually become occupied although the driver is empty.
+ pending.clear();
+ assert(can.send(0x304,c,4,true,0)==ESP_OK);
+ pending.clear();
+ assert(can.send(0x305,c,4,true,0)==ESP_ERR_TIMEOUT);
+ assert(can.recover()==ESP_OK);
+ assert(pending.empty() && deletions==1 && creations==2);
+ assert(last_config.io_cfg.tx==5 && last_config.io_cfg.rx==4);
+ assert(last_config.bit_timing.bitrate==1000000 && last_config.tx_queue_depth==2);
+ // Only new commands are transmitted after restart, never the old nonzero payloads.
+ uint8_t zero[4]{};
+ assert(can.send(0x301,zero,4,true,0)==ESP_OK);
+ assert(pending.size()==1 && pending[0]->buffer[0]==0);
+ // A failed teardown must preserve the storage still referenced by the driver.
+ const auto* retained=pending[0];delete_error=ESP_ERR_INVALID_STATE;
+ assert(can.recover()==ESP_ERR_INVALID_STATE);
+ assert(deletions==1 && creations==2 && retained->header.id==0x301);
+ assert(can.send(0x301,c,4,true,0)==ESP_ERR_INVALID_STATE);
+ delete_error=ESP_OK;
+ // Allocation failure leaves a retryable, disabled interface.
+ create_error=ESP_ERR_NO_MEM;
+ assert(can.recover()==ESP_ERR_NO_MEM);
+ assert(pending.empty());
+ assert(can.send(0x301,c,4,true,0)==ESP_ERR_INVALID_STATE);
+ create_error=ESP_OK;
+ assert(can.recover()==ESP_OK);
+ // Bus-off is already disabled according to the SDK; teardown must still succeed.
+ driver_state=TWAI_ERROR_BUS_OFF;
+ twai_state_change_event_data_t off{TWAI_ERROR_BUS_OFF};
+ callbacks.on_state_change(nullptr,&off,context);
+ assert(can.isBusOff());
+ assert(can.recover()==ESP_OK && !can.isBusOff());
+ assert(can.send(0x301,zero,4,true,0)==ESP_OK);
 }
 ''')
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
