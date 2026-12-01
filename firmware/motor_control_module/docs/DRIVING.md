@@ -201,3 +201,65 @@ select SB OFF then MANUAL to rearm. Repeat at low reverse speed and while pivoti
 A separate autonomy test should stop NUC command transmission with radio and CAN
 still active. Confirm SB OFF overrides the ramp. Hardware validation is pending;
 do not increase test speed until the low-speed stopping behavior is acceptable.
+
+## NUC UART bridge
+
+The full-duplex NUC link is 115200 baud, 8 data bits, even parity, one stop bit
+(8E1), UART0 GPIO17 TX / GPIO18 RX. Cross TX/RX between the ESP32 and host.
+Logging is configured for the native USB Serial/JTAG port, so it does not share
+UART0 with the NUC. Use the ESP32 native USB port for the serial monitor.
+
+The host sends fixed 10-byte commands: `0xA5`, signed little-endian linear
+velocity in mm/s, signed angular velocity in mrad/s, then XOR of the first nine
+bytes. The ESP32 performs differential-drive conversion using its configured
+wheel separation, radius, gear ratio and pole-pair count, and applies the motor
+ERPM limit while preserving the left/right ratio. ESP32 telemetry is sent
+every 100 ms as a fixed 72-byte packet beginning with `0x5A`: active drive mode,
+four-motor feedback-valid mask, four signed ERPM readings, four motor fault
+bytes, BMS availability/freshness, battery measurements and fault flags, then
+XOR of all preceding bytes. Multi-byte telemetry values are little-endian.
+The firmware ERPM convention remains physical motor direction: forward is
+negative on the left and positive on the right.
+
+## ROS host bridge
+
+Run the bridge with its configuration on the computer connected to UART0:
+
+```sh
+ros2 run terrascout_hardware esp32_motor_bridge --ros-args \
+  -p serial_port:=/dev/ttyUSB0 \
+  -p cmd_vel_topic:=cmd_vel \
+  -p baud_rate:=115200 \
+  -p command_timeout:=0.2 \
+  -p status_timeout:=0.5 \
+  -p publish_period:=0.05 \
+  -p gear_ratio:=9 \
+  -p pole_pairs:=21
+```
+
+The node accepts `geometry_msgs/msg/TwistStamped` on relative topic `cmd_vel`
+and sends linear velocity in mm/s and angular velocity in mrad/s. Differential
+drive conversion, drivetrain ratios and the 10,300 ERPM limit are applied on the
+ESP32. The bridge's `gear_ratio` and `pole_pairs` parameters are used only to
+convert motor feedback into wheel velocities for status publication. Override
+`cmd_vel_topic` or remap the topic as needed.
+The physical TerraScout launch starts this node using the
+`motor_controller_serial_port` entry in the site configuration.
+
+Commands are forwarded only while recent ESP32 status reports AUTONOMOUS.
+Otherwise the node sends a zero velocity command; missing/stale host commands
+also become zero. The bridge asserts `platform/safety_stop` if ESP32 status or
+any motor feedback is missing/stale, or fresh fault-free BMS data is unavailable.
+If ESP32 status disappears, the node stops transmitting and the firmware's
+200 ms autonomous-command watchdog disables drive. The firmware still requires
+the SBUS disable/neutral/rearm sequence and remains authoritative for mode,
+motor feedback, BMS and CAN fault interlocks.
+
+The node publishes four wheel velocities on `wheel_status`
+(`sensor_msgs/msg/JointState`), battery measurements on `battery_state`
+(`sensor_msgs/msg/BatteryState`) and drive/motor/BMS health on `motor_status`
+(`diagnostic_msgs/msg/DiagnosticArray`). A BMS sample is marked absent/stale
+unless the firmware battery CAN receiver is enabled and has received fresh
+data. The ESP32 firmware is the sole motor CAN controller; there is no parallel
+host-side SocketCAN motor driver.
+

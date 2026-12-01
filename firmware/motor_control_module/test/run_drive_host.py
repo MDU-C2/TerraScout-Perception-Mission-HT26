@@ -53,7 +53,7 @@ int64_t last_frame_time_us()const{return 0;}
 unsigned good_frames()const{return 0;} unsigned bad_windows()const{return 0;}};
 """)
     (tmp / "esp_log.h").write_text("#pragma once\n#define ESP_LOGW(...) do {} while(0)\n#define ESP_LOGI(...) do {} while(0)\n#define ESP_LOGE(...) do {} while(0)\n")
-    (tmp / "uart.hpp").write_text("#pragma once\n#include <cstdint>\nclass Uart {public: Uart(int,int,int,int){} int receive_exact(uint8_t*,unsigned,int){return 0;}};\n")
+    (tmp / "uart.hpp").write_text("#pragma once\n#include <cstdint>\nclass Uart {public: Uart(int,int,int,int){} int receive_exact(uint8_t*,unsigned,int){return 0;} int send(const uint8_t*,unsigned){return 0;}};\n")
     (tmp / "freertos").mkdir()
     (tmp / "freertos/FreeRTOS.h").write_text("""#pragma once
 using QueueHandle_t=void*; using TickType_t=unsigned;
@@ -78,6 +78,7 @@ inline int64_t esp_timer_get_time(){return test_now;}
 """)
     (tmp / "test.cpp").write_text(r'''
 #include "drive_control.hpp"
+#include "nuc_protocol.hpp"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -88,6 +89,34 @@ static int32_t value(const Can::Frame &f) {
     return static_cast<int32_t>(raw);
 }
 int main() {
+    NucTelemetry telemetry{};
+    telemetry.mode=2; telemetry.motor_valid_mask=0x0F;
+    telemetry.motor_erpm={-1000,-900,1100,1000};
+    telemetry.motor_errors={0,1,0,0};
+    telemetry.bms_available=true; telemetry.bms_fresh=true;
+    telemetry.battery.pack_voltage_mv=48000;
+    telemetry.battery.current_ma=-3000;
+    telemetry.battery.temperature_c=27;
+    telemetry.battery.charge_pct=75;
+    telemetry.battery.cycle_count=120;
+    telemetry.battery.health_pct=95;
+    telemetry.battery.cell_voltages_mv.fill(3900);
+    telemetry.battery.design_capacity_mah=10000;
+    telemetry.battery.remaining_capacity_mah=7500;
+    telemetry.battery.fault_flags=0x1004;
+    const auto status=nuc_encode_telemetry(telemetry);
+    assert(status.size()==NUC_TELEMETRY_PACKET_SIZE && status[0]==0x5A);
+    assert(status[1]==2 && status[2]==0x0F);
+    assert(status[3]==0x18 && status[4]==0xFC && status[5]==0xFF && status[6]==0xFF);
+    assert(status[19]==0 && status[20]==1 && status[23]==1 && status[24]==1);
+    assert(status[25]==0x80 && status[26]==0xBB);
+    assert(status[27]==0x48 && status[28]==0xF4 && status[29]==0xFF && status[30]==0xFF);
+    assert(status[39]==0x3C && status[40]==0x0F);
+    assert(status[67]==0x04 && status[68]==0x10 && status[69]==0 && status[70]==0);
+    uint8_t status_checksum=0;
+    for(unsigned i=0;i<status.size()-1;++i) status_checksum^=status[i];
+    assert(status[status.size()-1]==status_checksum);
+
     ControllerInput rc{};
     rc.frame.valid=true; rc.received_at_us=1000;
     rc.frame.channels[config::SBUS_MODE_CHANNEL]=992;
@@ -113,14 +142,29 @@ int main() {
         assert(value(can.sent[i])==(i<2?config::MAX_MOTOR_ERPM:-config::MAX_MOTOR_ERPM));
     can.sent.clear();
     // Exercise the same age gate and zero-output path used by control_task.
-    nuc.left_erpm=-12; nuc.right_erpm=34; nuc.received_at_us=1000;
+    nuc.linear_mm_s=100; nuc.angular_mrad_s=-250; nuc.received_at_us=1000;
     const int64_t times[]={1001,1050,1000+config::NUC_INPUT_TIMEOUT_US};
     for(const auto now:times) {
         const bool fresh=nuc_input_fresh(nuc,now);
-        assert(send_drive_erpm(can,fresh?nuc.left_erpm:0,fresh?nuc.right_erpm:0,failure));
-        assert(value(can.sent[can.sent.size()-4])==(fresh?-12:0));
-        assert(value(can.sent.back())==(fresh?34:0));
+        int32_t left=0, right=0;
+        if(fresh) autonomous_twist_to_erpm(nuc.linear_mm_s,nuc.angular_mrad_s,left,right);
+        assert(send_drive_erpm(can,left,right,failure));
+        assert(value(can.sent[can.sent.size()-4])==left);
+        assert(value(can.sent.back())==right);
     }
+    can.sent.clear();
+    int32_t left=0, right=0;
+    autonomous_twist_to_erpm(1000,0,left,right);
+    assert(left<0 && right>0 && left==-right);
+    autonomous_twist_to_erpm(0,1000,left,right);
+    assert(left>0 && right>0);
+    autonomous_twist_to_erpm(100000,0,left,right);
+    assert(left==-config::MAX_MOTOR_ERPM && right==config::MAX_MOTOR_ERPM);
+    autonomous_twist_to_erpm(1000,1000,left,right);
+    const double expected_ratio =
+        (1000.0-config::WHEEL_SEPARATION_M*1000.0/2.0) /
+        (1000.0+config::WHEEL_SEPARATION_M*1000.0/2.0);
+    assert(std::abs(static_cast<double>(left)/right+expected_ratio)<0.001);
     can.sent.clear();
     assert(send_drive(can,0.1,0.1,failure));
     assert(value(can.sent[0])<0 && value(can.sent[2])>0);
@@ -300,6 +344,7 @@ int main() {
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
                     "-Werror", "-Wno-unused-variable", "-I", str(tmp),
                     str(tmp / "drive_control.cpp"), str(tmp / "cubemars_protocol.cpp"),
+                    str(root / "src/protocols/nuc_protocol.cpp"),
                     str(tmp / "test.cpp"), "-o", str(tmp / "test")], check=True)
     subprocess.run([str(tmp / "test")], check=True)
     # Compile the actual application entry point against the same host API stubs.
@@ -344,7 +389,7 @@ static int queue_read(void*q,void*v,unsigned) {
   *static_cast<BatteryInput*>(v)=b;return 1;
  }
  if(q==nuc_input_queue && scenario==3 && (tick<=20 || tick>=25)) {
-  *static_cast<NucInput*>(v)={-10000,5000,test_now};return 1;
+  *static_cast<NucInput*>(v)={500,0,test_now};return 1;
  }
  return 0;
 }

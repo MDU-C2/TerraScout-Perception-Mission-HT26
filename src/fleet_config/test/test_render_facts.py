@@ -58,12 +58,6 @@ def tf_edges(manifest: Manifest, process: Process) -> Iterator[tuple[str, str]]:
         yield odom, values.get("frame_root", "vrtk_link")
     if process.executable == "odom_converter.py" and values.get("publish_tf", True):
         yield values.get("odom_frame", "odom"), values.get("base_frame", "base_link")
-    if process.executable == "ros2_control_node":
-        drive = parameters(manifest, process.params, "diff_drive_controller")
-        if drive.get("enable_odom_tf", True):
-            yield drive["odom_frame_id"], drive["base_frame_id"]
-
-
 def test_twist_mux_locks_have_positive_timeouts(rendered):
     for manifest in unit_manifests(rendered):
         for process in manifest.processes:
@@ -75,6 +69,17 @@ def test_twist_mux_locks_have_positive_timeouts(rendered):
                 assert lock["timeout"] > 0, (
                     f"{manifest.unit} twist_mux lock {name} timeout {lock['timeout']}"
                 )
+
+
+def test_terrascout_uses_esp32_bridge_instead_of_host_can_drivers(rendered):
+    for manifest in unit_manifests(rendered):
+        executables = {process.executable for process in manifest.processes}
+        assert "battery_monitor.py" not in executables
+        assert "ros2_control_node" not in executables
+        if "fixposition_driver_ros2_exec" in executables:
+            assert "esp32_motor_bridge.py" in executables
+        if "gnss_shim.py" in executables:
+            assert "simulated_battery.py" in executables
 
 
 def test_collision_monitor_polygons_are_enabled(rendered):

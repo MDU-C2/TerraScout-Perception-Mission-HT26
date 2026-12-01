@@ -32,11 +32,8 @@ private:
 
 struct NucInput
 {
-  // Signed motor-rotor electrical RPM, already in physical motor direction.
-  // With the configured installation, forward uses negative left / positive
-  // right ERPM. The NUC must apply this sign convention exactly once.
-  int32_t left_erpm = 0;
-  int32_t right_erpm = 0;
+  int32_t linear_mm_s = 0;
+  int32_t angular_mrad_s = 0;
   int64_t received_at_us = 0;
 };
 
@@ -107,3 +104,5 @@ bool send_drive(Can & can, double left_velocity_rad_s, double right_velocity_rad
 // send_drive() instead takes wheel rad/s and applies the installation signs.
 bool send_drive_erpm(Can & can, int32_t left_erpm, int32_t right_erpm,
                      SendFailure & first_failure);
+void autonomous_twist_to_erpm(int32_t linear_mm_s, int32_t angular_mrad_s,
+                              int32_t &left_erpm, int32_t &right_erpm);

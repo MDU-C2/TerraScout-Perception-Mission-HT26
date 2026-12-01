@@ -268,3 +268,26 @@ bool send_drive(
   const auto command = motor_erpm_from_wheels({left_velocity_rad_s, right_velocity_rad_s});
   return send_drive_erpm(can, command.left, command.right, first_failure);
 }
+
+void autonomous_twist_to_erpm(
+  int32_t linear_mm_s, int32_t angular_mrad_s,
+  int32_t &left_erpm, int32_t &right_erpm)
+{
+  const double linear_m_s = linear_mm_s / 1000.0;
+  const double angular_rad_s = angular_mrad_s / 1000.0;
+  const double left_velocity =
+    (linear_m_s - angular_rad_s * config::WHEEL_SEPARATION_M / 2.0) /
+    config::WHEEL_RADIUS_M;
+  const double right_velocity =
+    (linear_m_s + angular_rad_s * config::WHEEL_SEPARATION_M / 2.0) /
+    config::WHEEL_RADIUS_M;
+  const double erpm_per_rad_s =
+    60.0 * config::GEAR_RATIO * config::POLE_PAIRS / config::TWO_PI;
+  const double left_target = -left_velocity * erpm_per_rad_s;
+  const double right_target = right_velocity * erpm_per_rad_s;
+  const double scale = std::max(
+    1.0, std::max(std::abs(left_target), std::abs(right_target)) /
+           config::MAX_MOTOR_ERPM);
+  left_erpm = static_cast<int32_t>(left_target / scale);
+  right_erpm = static_cast<int32_t>(right_target / scale);
+}

@@ -21,6 +21,7 @@ namespace {
 constexpr char TAG[] = "MAIN";
 QueueHandle_t rc_input_queue = nullptr;
 QueueHandle_t nuc_input_queue = nullptr;
+QueueHandle_t telemetry_queue = nullptr;
 struct BatteryInput {
   bool fresh = false;
   uint32_t faults = 0;
@@ -125,35 +126,45 @@ void nuc_task(void *)
   Uart uart(config::NUC_UART, config::NUC_TX_PIN, config::NUC_RX_PIN, config::NUC_BAUDRATE);
   uint8_t packet[config::NUC_PACKET_SIZE] = {};
   NucInput input;
+  NucTelemetry telemetry;
   int64_t last_invalid_log_us = 0;
   int64_t last_command_log_us = 0;
+  int64_t last_telemetry_us = 0;
 
   while (true) {
-    if (uart.receive_exact(packet, 1, pdMS_TO_TICKS(100)) != 1 ||
-      packet[0] != config::NUC_START_BYTE) {
-      continue;
-    }
-    if (
-      uart.receive_exact(packet + 1, config::NUC_PACKET_SIZE - 1, pdMS_TO_TICKS(20)) !=
-        config::NUC_PACKET_SIZE - 1 ||
-      nuc_checksum(packet) != packet[config::NUC_PACKET_SIZE - 1]) {
-      const int64_t now = esp_timer_get_time();
-      if (now - last_invalid_log_us >= 1000000) {
-        ESP_LOGW("NUC", "Invalid autonomous command packet");
-        last_invalid_log_us = now;
+    if (uart.receive_exact(packet, 1, pdMS_TO_TICKS(10)) == 1 &&
+        packet[0] == config::NUC_START_BYTE) {
+      if (
+        uart.receive_exact(packet + 1, config::NUC_PACKET_SIZE - 1, pdMS_TO_TICKS(20)) !=
+          config::NUC_PACKET_SIZE - 1 ||
+        nuc_checksum(packet) != packet[config::NUC_PACKET_SIZE - 1]) {
+        const int64_t now = esp_timer_get_time();
+        if (now - last_invalid_log_us >= 1000000) {
+          ESP_LOGW("NUC", "Invalid autonomous command packet");
+          last_invalid_log_us = now;
+        }
+      } else {
+        std::memcpy(&input.linear_mm_s, packet + 1, sizeof(input.linear_mm_s));
+        std::memcpy(&input.angular_mrad_s, packet + 5, sizeof(input.angular_mrad_s));
+        input.received_at_us = esp_timer_get_time();
+        xQueueOverwrite(nuc_input_queue, &input);
+        if (input.received_at_us - last_command_log_us >= 1000000) {
+          ESP_LOGI(
+            "NUC", "Received command linear=%ld mm/s angular=%ld mrad/s",
+            static_cast<long>(input.linear_mm_s), static_cast<long>(input.angular_mrad_s));
+          last_command_log_us = input.received_at_us;
+        }
       }
-      continue;
     }
 
-    std::memcpy(&input.left_erpm, packet + 1, sizeof(input.left_erpm));
-    std::memcpy(&input.right_erpm, packet + 5, sizeof(input.right_erpm));
-    input.received_at_us = esp_timer_get_time();
-    xQueueOverwrite(nuc_input_queue, &input);
-    if (input.received_at_us - last_command_log_us >= 1000000) {
-    ESP_LOGI(
-      "NUC", "Received command left=%ld eRPM right=%ld eRPM",
-      static_cast<long>(input.left_erpm), static_cast<long>(input.right_erpm));
-    last_command_log_us = input.received_at_us;
+    const int64_t now = esp_timer_get_time();
+    if (now - last_telemetry_us >= 100000) {
+      xQueueReceive(telemetry_queue, &telemetry, 0);
+      const auto response = nuc_encode_telemetry(telemetry);
+      if (uart.send(response.data(), response.size()) != response.size()) {
+        ESP_LOGW("NUC", "Failed to send wheel/BMS status");
+      }
+      last_telemetry_us = now;
     }
   }
 }
@@ -177,6 +188,7 @@ void control_task(void *)
   int64_t previous_control_us = esp_timer_get_time();
   int64_t motor_received[4]{};
   uint8_t motor_errors[4]{};
+  int32_t motor_erpm[4]{};
   const uint8_t motor_ids[] = {config::MOTOR_FRONT_LEFT, config::MOTOR_REAR_LEFT,
                                config::MOTOR_FRONT_RIGHT, config::MOTOR_REAR_RIGHT};
   int64_t last_display_us = 0;
@@ -205,6 +217,7 @@ void control_task(void *)
         if (telemetry.motor_id == motor_ids[i]) {
           motor_received[i] = check_us;
           motor_errors[i] = telemetry.error_code;
+          motor_erpm[i] = telemetry.motor_erpm;
         }
       }
     }
@@ -279,7 +292,8 @@ void control_task(void *)
       }
       case DriveMode::AUTONOMOUS:
         if (nuc_input_fresh(nuc, esp_timer_get_time())) {
-          command = {nuc.left_erpm, nuc.right_erpm};
+          autonomous_twist_to_erpm(
+            nuc.linear_mm_s, nuc.angular_mrad_s, command.left, command.right);
         } else {
           stop_reason = "NUC COMMAND TIMEOUT";
           ESP_LOGW(TAG, "Autonomous command missing or stale; starting bounded stop");
@@ -431,6 +445,22 @@ void control_task(void *)
       }
     }
 
+    NucTelemetry status;
+    status.mode = static_cast<uint8_t>(mode);
+    for (unsigned i = 0; i < 4; ++i) {
+      status.motor_erpm[i] = motor_erpm[i];
+      status.motor_errors[i] = motor_errors[i];
+      if (motor_received[i] > 0 &&
+          now_us >= motor_received[i] &&
+          now_us - motor_received[i] < config::MOTOR_FEEDBACK_TIMEOUT_US) {
+        status.motor_valid_mask |= static_cast<uint8_t>(1U << i);
+      }
+    }
+    status.bms_available = battery.received_us > 0;
+    status.bms_fresh = battery_is_fresh(battery, now_us);
+    status.battery = battery.sample;
+    xQueueOverwrite(telemetry_queue, &status);
+
     vTaskDelayUntil(&last_wake, control_period);
   }
 }
@@ -441,8 +471,10 @@ extern "C" void app_main(void)
 {
   rc_input_queue = xQueueCreate(1, sizeof(ControllerInput));
   nuc_input_queue = xQueueCreate(1, sizeof(NucInput));
+  telemetry_queue = xQueueCreate(1, sizeof(NucTelemetry));
   battery_input_queue = xQueueCreate(1, sizeof(BatteryInput));
-  if (rc_input_queue == nullptr || nuc_input_queue == nullptr || battery_input_queue == nullptr) {
+  if (rc_input_queue == nullptr || nuc_input_queue == nullptr || telemetry_queue == nullptr ||
+      battery_input_queue == nullptr) {
     ESP_LOGE(TAG, "Failed to create input queues");
     return;
   }

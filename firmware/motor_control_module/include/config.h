@@ -54,6 +54,8 @@ inline constexpr uint8_t MOTOR_REAR_LEFT = 3;
 inline constexpr uint8_t MOTOR_REAR_RIGHT = 4;
 inline constexpr int     POLE_PAIRS = 21;
 inline constexpr int     GEAR_RATIO = 9;
+inline constexpr double WHEEL_SEPARATION_M = 0.96;
+inline constexpr double WHEEL_RADIUS_M = 0.175;
 inline constexpr int32_t MAX_MOTOR_ERPM = 10300;
 // Manual command slew: zero to full speed takes one second.
 inline constexpr double MANUAL_RAMP_SECONDS = 1.0;

@@ -5,8 +5,7 @@ station:
 terrascout1:
   foxglove_address: 192.0.2.2
   uplink_interface: tailscale0
-  drive_can_interface: can0
-  battery_can_interface: can1
+  motor_controller_serial_port: /dev/ttyUSB0
   gnss_stream: tcpcli://192.0.2.20:21000
   imu_aux_port: /dev/ttyACM0
   lidar_host_address: 192.0.2.30
