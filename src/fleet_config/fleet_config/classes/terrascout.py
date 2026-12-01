@@ -74,13 +74,8 @@ URDF_MODEL = "urdf/scout.urdf.xacro"
 GEOMETRY = SourceFile(DESCRIPTION_PACKAGE, "config/geometry.yaml")
 NAV2_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/nav2.yaml")
 GROUND_SEG_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/ground_seg.yaml")
-<<<<<<< HEAD
-FAST_LIO_SIM_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_sim.yaml")
-CONTROLLERS_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/controllers.yaml")
-=======
 ESP32_MOTOR_BRIDGE_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/esp32_motor_bridge.yaml")
 ESP32_FIRMWARE_CONFIG = SOURCE_ROOT.parent / "firmware/motor_control_module/include/config.h"
->>>>>>> feature/vilma-motor-control-bms
 COSTMAPS = ("global_costmap", "local_costmap")
 GLOBAL_COSTMAP_KEYS = (UNIT_PLACEHOLDER, "global_costmap", "global_costmap", "ros__parameters")
 COLLISION_MONITOR = "collision_monitor"
@@ -682,61 +677,6 @@ def clock_sync(after: list[str]) -> Process:
     )
 
 
-<<<<<<< HEAD
-def drive_controller_remaps(unit: UnitContext) -> dict[str, str]:
-    """Keep wheel odometry on /odom until the coordinated LIO handover.
-
-    The feature flag is target-scoped (not a shared site.yaml setting).
-    """
-    features = unit.resolved_robot().features
-    isolated = features.isolate_drive_odometry or features.experimental_localization_handover
-    return merged(
-        TF_REMAPS,
-        {
-            f"{DIFF_DRIVE_CONTROLLER}/cmd_vel": "cmd_vel",
-            f"{DIFF_DRIVE_CONTROLLER}/odom": "drive/odom" if isolated else "odom",
-        },
-    )
-
-
-def ros2_control_processes(unit: UnitContext) -> list[Process]:
-    if unit.mode != PHYSICAL:
-        return []
-    return [
-        node(
-            ROS2_CONTROL_NODE,
-            package="controller_manager",
-            executable="ros2_control_node",
-            namespace=unit.namespace,
-            params=(CONTROLLERS_PARAMS,),
-            remaps=drive_controller_remaps(unit),
-            robot_description=robot_description(unit),
-            after=(ROBOT_STATE_PUBLISHER,),
-            ready=NodeProbe(f"/{unit.namespace}/{CONTROLLER_MANAGER}"),
-        ),
-        node(
-            f"spawn_{DIFF_DRIVE_CONTROLLER}",
-            package="controller_manager",
-            executable="spawner",
-            namespace=unit.namespace,
-            args=(DIFF_DRIVE_CONTROLLER, "-p", unit.file(CONTROLLERS_PARAMS)),
-            after=(ROS2_CONTROL_NODE,),
-            ready=ExitProbe(0),
-        ),
-        node(
-            f"spawn_{JOINT_STATE_BROADCASTER}",
-            package="controller_manager",
-            executable="spawner",
-            namespace=unit.namespace,
-            args=(JOINT_STATE_BROADCASTER,),
-            after=(ROS2_CONTROL_NODE,),
-            ready=ExitProbe(0),
-        ),
-    ]
-
-
-=======
->>>>>>> feature/vilma-motor-control-bms
 def localization_processes(unit: UnitContext, after: list[str]) -> list[Process]:
     processes = [robot_state_publisher(unit, after)]
     processes += hardware_processes(unit, after)
@@ -1080,13 +1020,7 @@ def unit_files(unit: UnitContext) -> dict[str, SourceFile]:
         files["gnss.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/gnss.yaml")
         files["imu_aux.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/imu_aux.yaml")
         files["lidar_primary.json"] = SourceFile(HARDWARE_PACKAGE, "config/lidar_primary.json")
-<<<<<<< HEAD
-        files["controllers.yaml"] = CONTROLLERS_CONFIG
-        if unit.deployment == "physical-jetson-nuc":
-            files["fast_lio_physical.yaml"] = SourceFile(NAVIGATION_PACKAGE,"config/fast_lio_physical.yaml",)
-=======
         files["esp32_motor_bridge.yaml"] = ESP32_MOTOR_BRIDGE_CONFIG
->>>>>>> feature/vilma-motor-control-bms
     files[FOXGLOVE_BRIDGE_PARAMS_FILE] = SourceFile(
         MISSION_PACKAGE, f"config/{unit.mode}/foxglove_bridge.yaml"
     )
