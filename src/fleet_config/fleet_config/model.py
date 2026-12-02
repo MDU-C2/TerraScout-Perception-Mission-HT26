@@ -129,10 +129,6 @@ class Simulation:
 class Features:
     recording_enabled: bool = False
     madum_enabled: bool = False
-    # Prepared for FAST-LIO2 handover, but not enabled on any target yet.
-    isolate_drive_odometry: bool = False
-    # Isolate Fixposition TF only on the explicitly selected physical target.
-    isolate_fixposition_tf: bool = False
     # One opt-in for all localization TF and odometry owners. OFF by default.
     experimental_localization_handover: bool = False
 

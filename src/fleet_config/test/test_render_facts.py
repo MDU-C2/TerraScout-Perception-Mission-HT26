@@ -241,7 +241,7 @@ def test_experimental_localization_is_off_in_all_original_targets(rendered):
 #                 )
 
 
-def test_fixposition_tf_is_not_isolated_in_any_existing_target(rendered):
+def test_fixposition_tf_ownership_matches_localization_handover(rendered):
     # The original physical target must always retain Fixposition TF ownership.
     handover = (
         rendered.name == "terrascout-physical"
@@ -261,31 +261,36 @@ def test_fixposition_tf_is_not_isolated_in_any_existing_target(rendered):
 
 
 
-def test_localization_handover_rejects_partial_and_simulation_modes():
+def test_localization_handover_requires_supported_deployment():
     from types import SimpleNamespace
 
     from fleet_config.classes.terrascout import validate_localization_handover
     from fleet_config.errors import RenderError
     from fleet_config.model import Features, PHYSICAL, SIMULATION
 
-    def unit(mode, **kwargs):
-        features = Features(**kwargs)
+    def unit(mode, deployment, enabled=False):
+        features = Features(
+            experimental_localization_handover=enabled
+        )
         return SimpleNamespace(
             mode=mode,
+            deployment=deployment,
             resolved_robot=lambda: SimpleNamespace(features=features),
         )
 
-    assert validate_localization_handover(unit(PHYSICAL)) is False
     assert validate_localization_handover(
-        unit(PHYSICAL, experimental_localization_handover=True)
+        unit(PHYSICAL, "physical-jetson-nuc")
+    ) is False
+    assert validate_localization_handover(
+        unit(PHYSICAL, "physical-jetson-nuc", True)
     ) is True
-    with pytest.raises(RenderError, match="partial TF/odometry isolation"):
-        validate_localization_handover(unit(PHYSICAL, isolate_drive_odometry=True))
-    with pytest.raises(RenderError, match="partial TF/odometry isolation"):
-        validate_localization_handover(unit(PHYSICAL, isolate_fixposition_tf=True))
-    with pytest.raises(RenderError, match="only supported by a physical"):
+    with pytest.raises(RenderError, match="only supported"):
         validate_localization_handover(
-            unit(SIMULATION, experimental_localization_handover=True)
+            unit(SIMULATION, "combined", True)
+        )
+    with pytest.raises(RenderError, match="only supported"):
+        validate_localization_handover(
+            unit(PHYSICAL, "combined", True)
         )
 
 

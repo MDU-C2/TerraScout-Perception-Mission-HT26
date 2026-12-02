@@ -76,7 +76,6 @@ NAV2_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/nav2.yaml")
 GROUND_SEG_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/ground_seg.yaml")
 FAST_LIO_SIM_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_sim.yaml")
 FAST_LIO_PHYSICAL_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_physical.yaml")
-CONTROLLERS_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/controllers.yaml")
 ESP32_MOTOR_BRIDGE_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/esp32_motor_bridge.yaml")
 ESP32_FIRMWARE_CONFIG = SOURCE_ROOT.parent / "firmware/motor_control_module/include/config.h"
 COSTMAPS = ("global_costmap", "local_costmap")
@@ -559,14 +558,10 @@ def ground_segmentation(unit: UnitContext, after: list[str]) -> Process:
 
 
 def fixposition_tf_remaps(unit: UnitContext) -> dict[str, str]:
-    """Opt in to private Fixposition TF only through target-specific Features.
-
-    Do not use site.yaml for this switch: terrascout1 and terrascout-physical
-    share the same robot site values. Keep Nav2 TF live until the handover.
-    """
-    features = unit.resolved_robot().features
-    if not (features.isolate_fixposition_tf or features.experimental_localization_handover):
+    """Isolate Fixposition TF when FAST-LIO2 owns localization."""
+    if not unit.resolved_robot().features.experimental_localization_handover:
         return dict(TF_REMAPS)
+
     return merged(
         TF_REMAPS,
         {
@@ -943,22 +938,18 @@ def perception_processes(unit: UnitContext, after: list[str]) -> list[Process]:
     return processes
 
 def validate_localization_handover(unit: UnitContext) -> bool:
-    """Reject partial or nonphysical handovers before rendering processes.
+    """Ensure the localization handover uses the supported deployment."""
+    handover = unit.resolved_robot().features.experimental_localization_handover
 
-    The opt-in lives on the target's Features, never in shared site.yaml.
-    """
-    features = unit.resolved_robot().features
-    handover = features.experimental_localization_handover
-    if handover and unit.mode != PHYSICAL:
+    if handover and (
+        unit.mode != PHYSICAL
+        or unit.deployment != "physical-jetson-nuc"
+    ):
         raise RenderError(
             "configure experimental localization handover",
-            "the handover is only supported by a physical TerraScout target",
+            "the handover is only supported by the physical-jetson-nuc deployment",
         )
-    if not handover and (features.isolate_fixposition_tf or features.isolate_drive_odometry):
-        raise RenderError(
-            "configure experimental localization handover",
-            "partial TF/odometry isolation is unsafe; enable the coordinated handover",
-        )
+
     return handover
 
 
@@ -1043,7 +1034,6 @@ def unit_files(unit: UnitContext) -> dict[str, SourceFile]:
         files["gnss.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/gnss.yaml")
         files["imu_aux.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/imu_aux.yaml")
         files["lidar_primary.json"] = SourceFile(HARDWARE_PACKAGE, "config/lidar_primary.json")
-        files["controllers.yaml"] = CONTROLLERS_CONFIG
         files["esp32_motor_bridge.yaml"] = ESP32_MOTOR_BRIDGE_CONFIG
         if unit.deployment == "physical-jetson-nuc":
             files["fast_lio_physical.yaml"] = FAST_LIO_PHYSICAL_CONFIG
