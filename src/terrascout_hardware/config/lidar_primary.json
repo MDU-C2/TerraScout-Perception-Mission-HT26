@@ -32,7 +32,7 @@
       "imu_frame_id": "lidar_imu_link",
       "imu_as_gforce": false,
       "extrinsic_parameter": {
-        "roll": 0.0,
+        "roll": 180.0,
         "pitch": 0.0,
         "yaw": 0.0,
         "x": 0,
