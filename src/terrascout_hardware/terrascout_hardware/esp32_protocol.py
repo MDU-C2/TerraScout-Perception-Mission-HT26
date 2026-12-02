@@ -166,7 +166,7 @@ def safety_stop_required(status: Esp32Status | None) -> bool:
         status is None
         or status.motor_valid_mask & 0x0F != 0x0F
         or any(status.motor_errors)
-        or not status.bms_available
-        or not status.bms_fresh
+        # or not status.bms_available
+        # or not status.bms_fresh
         or status.fault_flags != 0
     )

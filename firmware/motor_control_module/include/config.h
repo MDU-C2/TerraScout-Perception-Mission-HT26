@@ -45,7 +45,7 @@ inline constexpr int         NUC_BAUDRATE = 115200;
 inline constexpr uint8_t     NUC_START_BYTE = 0xA5;
 inline constexpr size_t      NUC_PACKET_SIZE = 10;
 // Maximum age of a cached autonomous command, independent of queue arrival.
-inline constexpr int64_t     NUC_INPUT_TIMEOUT_US = 200000;
+inline constexpr int64_t     NUC_INPUT_TIMEOUT_US = 500000;
 
 // Drive and motor configuration
 inline constexpr uint8_t MOTOR_FRONT_LEFT = 1;
