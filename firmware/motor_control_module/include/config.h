@@ -56,7 +56,12 @@ inline constexpr int     POLE_PAIRS = 21;
 inline constexpr int     GEAR_RATIO = 9;
 inline constexpr double WHEEL_SEPARATION_M = 0.96;
 inline constexpr double WHEEL_RADIUS_M = 0.175;
-inline constexpr int32_t MAX_MOTOR_ERPM = 10300;
+// Manual wheel limit stays unchanged. Autonomous limits apply to the vehicle
+// centre before mixing; the output ceiling allows faster outside wheels.
+inline constexpr int32_t MANUAL_MAX_MOTOR_ERPM = 10300;
+inline constexpr double AUTONOMOUS_MAX_LINEAR_M_S = 1.0;
+inline constexpr double AUTONOMOUS_MAX_ANGULAR_RAD_S = 1.0;
+inline constexpr int32_t MAX_MOTOR_ERPM = 16000;
 // Manual command slew: zero to full speed takes one second.
 inline constexpr double MANUAL_RAMP_SECONDS = 1.0;
 // Command ramp after RC/NUC loss is detected; validate physically at low speed.

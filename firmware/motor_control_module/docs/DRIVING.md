@@ -29,7 +29,7 @@ This calibration applies only to the manual throttle axis; steering and physical
 motor/NUC direction conventions are unchanged. Confirm forward/reverse at a small
 command with the wheels raised after changing receiver or transmitter settings.
 Motor CAN runs at 1 Mbit/s on configured GPIO7 TX / GPIO6 RX. Motor IDs are
-1/3 left, 2/4 right. Speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
+1/3 left, 2/4 right. Manual speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).
 
 ## Enabling motion
@@ -239,7 +239,7 @@ ros2 run terrascout_hardware esp32_motor_bridge --ros-args \
 
 The node accepts `geometry_msgs/msg/TwistStamped` on relative topic `cmd_vel`
 and sends linear velocity in mm/s and angular velocity in mrad/s. Differential
-drive conversion, drivetrain ratios and the 10,300 ERPM limit are applied on the
+drive conversion, drivetrain ratios and the autonomous limits described below are applied on the
 ESP32. The bridge's `gear_ratio` and `pole_pairs` parameters are used only to
 convert motor feedback into wheel velocities for status publication. Override
 `cmd_vel_topic` or remap the topic as needed.
@@ -263,3 +263,18 @@ unless the firmware battery CAN receiver is enabled and has received fresh
 data. The ESP32 firmware is the sole motor CAN controller; there is no parallel
 host-side SocketCAN motor driver.
 
+
+## Separate autonomous speed limits
+
+Manual driving retains its 10,300 ERPM wheel limit. Autonomous UART commands
+are limited to ±1.0 m/s at the vehicle centre and ±1.0 rad/s rotation before
+wheel mixing. The common output ceiling is 16,000 ERPM; if reached, both sides
+are scaled together to preserve curvature. These are software settings, not
+verified motor ratings or measured ground-speed guarantees.
+
+With the currently configured 0.96 m track, a 1 m/s, 1 rad/s command requests
+0.52 m/s on the inside and 1.48 m/s on the outside (about 15,264 ERPM).
+The outside wheel can exceed the manual limit without increasing centre speed.
+Confirm the track measurement: simulation still uses 0.69 m. Test autonomous
+forward, reverse, turns and command-loss stopping at low speed before full-speed
+operation. Firmware must be rebuilt and uploaded for these settings to apply.

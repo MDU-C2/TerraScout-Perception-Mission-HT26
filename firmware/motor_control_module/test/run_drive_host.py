@@ -159,12 +159,26 @@ int main() {
     autonomous_twist_to_erpm(0,1000,left,right);
     assert(left>0 && right>0);
     autonomous_twist_to_erpm(100000,0,left,right);
-    assert(left==-config::MAX_MOTOR_ERPM && right==config::MAX_MOTOR_ERPM);
+    const int32_t straight_left=left, straight_right=right;
+    autonomous_twist_to_erpm(1000,0,left,right);
+    assert(left==straight_left && right==straight_right);
     autonomous_twist_to_erpm(1000,1000,left,right);
     const double expected_ratio =
         (1000.0-config::WHEEL_SEPARATION_M*1000.0/2.0) /
         (1000.0+config::WHEEL_SEPARATION_M*1000.0/2.0);
     assert(std::abs(static_cast<double>(left)/right+expected_ratio)<0.001);
+    assert(right > config::MANUAL_MAX_MOTOR_ERPM);
+    const int32_t turn_left=left, turn_right=right;
+    autonomous_twist_to_erpm(2147483647,2147483647,left,right);
+    assert(left==turn_left && right==turn_right); // body limits apply before mixing
+    assert(send_drive_erpm(can,left,right,failure));
+    assert(value(can.sent.back())==right); // output does not clip the outside wheel
+    ConnectionStopRamp fast_stop;
+    fast_stop.start({left,right},1000);
+    assert(fast_stop.update(1000).right==right);
+    assert(fast_stop.update(301000).right==0);
+    autonomous_twist_to_erpm(-1000,-1000,left,right);
+    assert(left==-turn_left && right==-turn_right);
     can.sent.clear();
     assert(send_drive(can,0.1,0.1,failure));
     assert(value(can.sent[0])<0 && value(can.sent[2])>0);
@@ -276,7 +290,7 @@ int main() {
     stop.start({},1000);
     assert(!stop.active());
     ManualRamp ramp;
-    const double full = config::MAX_MOTOR_ERPM * config::TWO_PI / 60.0 /
+    const double full = config::MANUAL_MAX_MOTOR_ERPM * config::TWO_PI / 60.0 /
                         (config::POLE_PAIRS * config::GEAR_RATIO);
     auto ramped = ramp.update({full,-full},0.05);
     assert(std::abs(ramped.left_rad_s-full*0.05/config::MANUAL_RAMP_SECONDS)<1e-9);

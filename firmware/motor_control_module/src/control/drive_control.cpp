@@ -9,7 +9,7 @@
 namespace {
 
 constexpr double MAX_WHEEL_VELOCITY_RAD_S =
-  config::MAX_MOTOR_ERPM * (config::TWO_PI / 60.0) /
+  config::MANUAL_MAX_MOTOR_ERPM * (config::TWO_PI / 60.0) /
   (config::POLE_PAIRS * config::GEAR_RATIO);
 
 int32_t velocity_to_erpm(double velocity_rad_s, bool negate)
@@ -23,8 +23,8 @@ int32_t velocity_to_erpm(double velocity_rad_s, bool negate)
 
   return static_cast<int32_t>(std::clamp(
     velocity_rad_s * (60.0 / config::TWO_PI) * config::POLE_PAIRS * config::GEAR_RATIO,
-    -static_cast<double>(config::MAX_MOTOR_ERPM),
-    static_cast<double>(config::MAX_MOTOR_ERPM)));
+    -static_cast<double>(config::MANUAL_MAX_MOTOR_ERPM),
+    static_cast<double>(config::MANUAL_MAX_MOTOR_ERPM)));
 }
 
 }  // namespace
@@ -273,8 +273,13 @@ void autonomous_twist_to_erpm(
   int32_t linear_mm_s, int32_t angular_mrad_s,
   int32_t &left_erpm, int32_t &right_erpm)
 {
-  const double linear_m_s = linear_mm_s / 1000.0;
-  const double angular_rad_s = angular_mrad_s / 1000.0;
+  static_assert(config::AUTONOMOUS_MAX_LINEAR_M_S > 0.0);
+  static_assert(config::AUTONOMOUS_MAX_ANGULAR_RAD_S > 0.0);
+  static_assert(config::MAX_MOTOR_ERPM >= config::MANUAL_MAX_MOTOR_ERPM);
+  const double linear_m_s = std::clamp(linear_mm_s / 1000.0,
+    -config::AUTONOMOUS_MAX_LINEAR_M_S, config::AUTONOMOUS_MAX_LINEAR_M_S);
+  const double angular_rad_s = std::clamp(angular_mrad_s / 1000.0,
+    -config::AUTONOMOUS_MAX_ANGULAR_RAD_S, config::AUTONOMOUS_MAX_ANGULAR_RAD_S);
   const double left_velocity =
     (linear_m_s - angular_rad_s * config::WHEEL_SEPARATION_M / 2.0) /
     config::WHEEL_RADIUS_M;
