@@ -86,6 +86,7 @@ COLCON_SKIP := --packages-ignore $(OTHER_MODE_PKGS)
 
 WORKSPACE_MOUNTS := \
 	-v $(CURDIR)/src:/workspace/src:rw \
+	-v $(CURDIR)/firmware/motor_control_module/include/config.h:/workspace/firmware/motor_control_module/include/config.h:ro \
 	-v $(CURDIR)/build:/workspace/build:rw \
 	-v $(CURDIR)/install:/workspace/install:rw \
 	-v $(CURDIR)/log:/workspace/log:rw \

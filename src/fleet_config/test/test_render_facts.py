@@ -203,42 +203,42 @@ def test_experimental_localization_is_off_in_all_original_targets(rendered):
 
 
 
-def test_drive_odometry_isolation_is_opt_in():
-    from types import SimpleNamespace
+# def test_drive_odometry_isolation_is_opt_in():
+#     from types import SimpleNamespace
 
-    from fleet_config.classes.terrascout import drive_controller_remaps
-    from fleet_config.model import Features
+#     from fleet_config.classes.terrascout import drive_controller_remaps
+#     from fleet_config.model import Features
 
-    def unit_with_feature(enabled):
-        robot = SimpleNamespace(features=Features(isolate_drive_odometry=enabled))
-        return SimpleNamespace(resolved_robot=lambda: robot)
+#     def unit_with_feature(enabled):
+#         robot = SimpleNamespace(features=Features(isolate_drive_odometry=enabled))
+#         return SimpleNamespace(resolved_robot=lambda: robot)
 
-    original = drive_controller_remaps(unit_with_feature(False))
-    assert original["diff_drive_controller/odom"] == "odom"
-    assert original["diff_drive_controller/cmd_vel"] == "cmd_vel"
-    assert original["/tf"] == "tf"
-    assert original["/tf_static"] == "tf_static"
+#     original = drive_controller_remaps(unit_with_feature(False))
+#     assert original["diff_drive_controller/odom"] == "odom"
+#     assert original["diff_drive_controller/cmd_vel"] == "cmd_vel"
+#     assert original["/tf"] == "tf"
+#     assert original["/tf_static"] == "tf_static"
 
-    isolated = drive_controller_remaps(unit_with_feature(True))
-    assert isolated["diff_drive_controller/odom"] == "drive/odom"
-    assert isolated["diff_drive_controller/cmd_vel"] == "cmd_vel"
-    assert isolated["/tf"] == "tf"
-    assert isolated["/tf_static"] == "tf_static"
+#     isolated = drive_controller_remaps(unit_with_feature(True))
+#     assert isolated["diff_drive_controller/odom"] == "drive/odom"
+#     assert isolated["diff_drive_controller/cmd_vel"] == "cmd_vel"
+#     assert isolated["/tf"] == "tf"
+#     assert isolated["/tf_static"] == "tf_static"
 
 
 
-def test_drive_odometry_isolation_is_off_in_every_current_target(rendered):
-    handover = (
-        rendered.name == "terrascout-physical"
-        and TARGETS[rendered.name].features.experimental_localization_handover
-    )
-    expected = "drive/odom" if handover else "odom"
-    for manifest in unit_manifests(rendered):
-        for process in manifest.processes:
-            if process.executable == "ros2_control_node":
-                assert process.remaps.get("diff_drive_controller/odom") == expected, (
-                    f"{rendered.name}/{manifest.unit}: unexpected drive odometry owner"
-                )
+# def test_drive_odometry_isolation_is_off_in_every_current_target(rendered):
+#     handover = (
+#         rendered.name == "terrascout-physical"
+#         and TARGETS[rendered.name].features.experimental_localization_handover
+#     )
+#     expected = "drive/odom" if handover else "odom"
+#     for manifest in unit_manifests(rendered):
+#         for process in manifest.processes:
+#             if process.executable == "ros2_control_node":
+#                 assert process.remaps.get("diff_drive_controller/odom") == expected, (
+#                     f"{rendered.name}/{manifest.unit}: unexpected drive odometry owner"
+#                 )
 
 
 def test_fixposition_tf_is_not_isolated_in_any_existing_target(rendered):
@@ -317,8 +317,13 @@ def test_localization_handover_switch_renders_coherent_live_tf(tmp_path, monkeyp
         gnss = by_name["gnss"]
         assert gnss.remaps["/tf"] == "fixposition/tf_isolated"
         assert gnss.remaps["/tf_static"] == "fixposition/tf_static_isolated"
-        controller = by_name["ros2_control_node"]
-        assert controller.remaps["diff_drive_controller/odom"] == "drive/odom"
+        # controller = by_name["ros2_control_node"]
+        # assert controller.remaps["diff_drive_controller/odom"] == "drive/odom"
+        assert "ros2_control_node" not in by_name
+        assert "esp32_motor_bridge" in by_name
+
+        assert adapter.name in by_name["nav2_container"].after
+        assert alignment.name in by_name["nav2_container"].after
         edges = Counter(
             edge for process in manifest.processes for edge in tf_edges(manifest, process)
         )

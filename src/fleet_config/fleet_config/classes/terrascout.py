@@ -74,6 +74,9 @@ URDF_MODEL = "urdf/scout.urdf.xacro"
 GEOMETRY = SourceFile(DESCRIPTION_PACKAGE, "config/geometry.yaml")
 NAV2_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/nav2.yaml")
 GROUND_SEG_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/ground_seg.yaml")
+FAST_LIO_SIM_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_sim.yaml")
+FAST_LIO_PHYSICAL_CONFIG = SourceFile(NAVIGATION_PACKAGE, "config/fast_lio_physical.yaml")
+CONTROLLERS_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/controllers.yaml")
 ESP32_MOTOR_BRIDGE_CONFIG = SourceFile(HARDWARE_PACKAGE, "config/esp32_motor_bridge.yaml")
 ESP32_FIRMWARE_CONFIG = SOURCE_ROOT.parent / "firmware/motor_control_module/include/config.h"
 COSTMAPS = ("global_costmap", "local_costmap")
@@ -472,8 +475,14 @@ def gnss_alignment_shadow(unit: UnitContext) -> Process:
         },
         remaps=TF_REMAPS,
         after=(FAST_LIO, "gnss"),
-        ready=NodeProbe(
-            f"/{unit.namespace}/gnss_alignment_shadow"
+        ready=(
+            MessageProbe(
+                f"/{unit.namespace}/fast_lio/gnss_alignment_tf_preview"
+            )
+            if unit.resolved_robot().features.experimental_localization_handover
+            else NodeProbe(
+                f"/{unit.namespace}/gnss_alignment_shadow"
+            )
         ),
         output="log",
     )
@@ -515,7 +524,11 @@ def fast_lio_odom_preview(unit: UnitContext) -> Process:
         param_values={"velocity_smoothing_alpha": 0.35},
         remaps=remaps,
         after=(FAST_LIO, ROBOT_STATE_PUBLISHER),
-        ready=NodeProbe(f"/{unit.namespace}/{process_name}"),
+        ready=(
+            MessageProbe(f"/{unit.namespace}/odom")
+            if handover
+            else NodeProbe(f"/{unit.namespace}/{process_name}")
+        ),
         output="log",
     )
 
@@ -975,9 +988,19 @@ def processes(unit: UnitContext) -> list[Process]:
             "gz_bridge", FAST_LIO, "fast_lio_odom_adapter"
         ]
     elif unit.deployment == "physical-jetson-nuc":
+        adapter = fast_lio_odom_preview(unit)
+        alignment = gnss_alignment_shadow(unit)
+
         entries.append(fast_lio_physical(unit))
-        entries.append(fast_lio_odom_preview(unit))
-        entries.append(gnss_alignment_shadow(unit))
+        entries.append(adapter)
+        entries.append(alignment)
+
+        if unit.resolved_robot().features.experimental_localization_handover:
+            navigation_after += [
+                FAST_LIO,
+                adapter.name,
+                alignment.name,
+            ]
 
     entries.append(twist_mux(unit, [*stage_after, BATTERY] if simulated else stage_after))
     entries += teleop_processes(unit, stage_after)
@@ -1020,7 +1043,10 @@ def unit_files(unit: UnitContext) -> dict[str, SourceFile]:
         files["gnss.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/gnss.yaml")
         files["imu_aux.yaml"] = SourceFile(HARDWARE_PACKAGE, "config/imu_aux.yaml")
         files["lidar_primary.json"] = SourceFile(HARDWARE_PACKAGE, "config/lidar_primary.json")
+        files["controllers.yaml"] = CONTROLLERS_CONFIG
         files["esp32_motor_bridge.yaml"] = ESP32_MOTOR_BRIDGE_CONFIG
+        if unit.deployment == "physical-jetson-nuc":
+            files["fast_lio_physical.yaml"] = FAST_LIO_PHYSICAL_CONFIG
     files[FOXGLOVE_BRIDGE_PARAMS_FILE] = SourceFile(
         MISSION_PACKAGE, f"config/{unit.mode}/foxglove_bridge.yaml"
     )
