@@ -3,6 +3,7 @@
 import numpy as np
 from filterpy.kalman import KalmanFilter
 from scipy.optimize import linear_sum_assignment
+from simRealDepth import isVisible
 
 #Update(), at the bottom of the file is the only function called from the outside
 
@@ -11,15 +12,14 @@ class ObjectTrack:
     def __init__(self, track_id, observation, timestamp, tracker):
         self.id = track_id
         self.obj_class = observation['class_id']
+
         # The depth-backed observation that creates the track is hit one.
         self.observations = 1
         self.last_seen = float(timestamp)
         self.last_predicted = float(timestamp)
         self.min_observations = tracker.min_observations
         self.process_std_per_sqrt_second = tracker.process_std_per_sqrt_second
-        self.existence_score = float(np.clip(
-            observation.get('yolo_confidence', 1.0), 0.0, 1.0
-        ))
+        self.existence_score = float(np.clip(observation.get('yolo_confidence', 1.0), 0.0, 1.0))
         self.confirmation_score = tracker.confirmation_score
         self.confirmed = False
         self.expected_misses = 0
@@ -36,6 +36,7 @@ class ObjectTrack:
         self.kf.Q = np.zeros((3, 3))
         self.kf.R = np.asarray(observation['covariance'], dtype=float)
 
+    #Used by object_localization_node.py
     @property
     def status(self):
         return 'confirmed' if self.confirmed else 'tentative'
@@ -68,9 +69,7 @@ class ObjectTrack:
         self.last_seen = float(timestamp)
         self.last_visibility_check = float(timestamp)
         self.expected_misses = 0
-        confidence = float(np.clip(
-            observation.get('yolo_confidence', 1.0), 0.0, 1.0
-        ))
+        confidence = float(np.clip(observation.get('yolo_confidence', 1.0), 0.0, 1.0))
         self.existence_score = min(12.0, self.existence_score + confidence)
 
         #TODO, image == None is dealt with in self.save image, but then we get no image since it is only called once per track
@@ -111,34 +110,22 @@ class ObjectTracker:
     #Set Parameters
     #TODO, motivate/verify
     def __init__(
-        self,
-        min_observations=10,
-        initial_std=0.5,
-        measurement_std=0.20,
-        process_std_per_sqrt_second=0.01,
-        chi2_gate_3d= 7.815,   # 95% chi-square, 3 degrees of freedom
-        max_physical_distance=2.0,
-        confirmation_score=4.0,
-        max_expected_misses=4,
-        min_miss_interval=1.0,
-        min_visible_distance=0.8,
-        max_visible_distance=6.0,
-        frame_margin=0.12,
+        self
     ):
+        self.initial_std = 0.5
+        self.measurement_std = 0.20
+        self.process_std_per_sqrt_second = 0.01
+
         self.tracks = []
         self.next_id = 1
-        self.min_observations = min_observations
-        self.initial_std = initial_std
-        self.measurement_std = measurement_std
-        self.process_std_per_sqrt_second = process_std_per_sqrt_second
-        self.chi2_gate_3d = chi2_gate_3d
-        self.max_physical_distance = max_physical_distance
-        self.confirmation_score = confirmation_score
-        self.max_expected_misses = max_expected_misses
-        self.min_miss_interval = min_miss_interval
-        self.min_visible_distance = min_visible_distance
-        self.max_visible_distance = max_visible_distance
-        self.frame_margin = frame_margin
+
+        self.min_observations = 10
+        self.max_association_distance = 2.0
+        self.confirmation_score = 4
+        self.max_expected_misses = 4
+        self.min_miss_interval = 1.0
+
+        self.chi2_gate_3d = 7.815   # 95% chi-square, 3 degrees of freedom
         self.new_track_cost = 7.815
         self.missed_track_cost = 7.815
 
@@ -158,24 +145,9 @@ class ObjectTracker:
             result.append({**obs, 'position': p,
                            'covariance': self._measurement_covariance(obs)})
         return result
-
-    #Given the results from the project function,
-    #Would an object be visible, i.e on the screen and close enough to be seen?
-    def _visible(self, projection):
-        if projection is None:
-            return False
-
-        depth = projection['forward_depth']
-        u, v = projection['uv']
-        width, height = projection['image_size']
-        margin = self.frame_margin
-
-        return (self.min_visible_distance <= depth <= self.max_visible_distance
-                and margin * width <= u <= (1 - margin) * width
-                and margin * height <= v <= (1 - margin) * height)
-
+    
     #Compare track with observed object and see how well they match
-    def _candidate_cost(self, track, obs, projected):
+    def _candidate_cost(self, track, obs):
 
         #Wrong class
         if obs['class_id'] != track.obj_class:
@@ -184,7 +156,7 @@ class ObjectTracker:
         #Is the eucledian distance too long?
         delta = obs['position'] - track.position
         distance = float(np.linalg.norm(delta))
-        if distance > self.max_physical_distance:
+        if distance > self.max_association_distance:
             return None
 
         #Mahalanobis squared is d2
@@ -199,20 +171,14 @@ class ObjectTracker:
 
         return cost
 
-    def update(self, observations, timestamp, project=None, image_observation=None):
+    def update(self, observations, timestamp, camera_position, R_world_robot):
 
         observations = self._normalise_observations(observations)   #Remove invalid observations
-        image_observation = image_observation or []
         timestamp = float(timestamp)
 
         #Predict position of each tracks object
         for track in self.tracks:
             track.predict(timestamp)
-
-        #Make a projection for each tracks object onto a 2D screen
-        projections = []
-        for track in self.tracks:
-            projections.append(project(track.position) if project is not None else None)
 
         #Loop through all observation and track combinations
         #Create matrix that contain a cost for each for how well they match
@@ -225,7 +191,7 @@ class ObjectTracker:
             cost = np.full((n, n), impossible, dtype=float)
             for i, track in enumerate(self.tracks):
                 for j, obs in enumerate(observations):
-                    candidate = self._candidate_cost(track, obs, projections[i])
+                    candidate = self._candidate_cost(track, obs)
                     if candidate is not None:
                         cost[i, j] = candidate
 
@@ -252,25 +218,10 @@ class ObjectTracker:
             if i in matched_tracks or track.confirmed:
                 continue
 
-            seen_in_image = False
-            projection = projections[i]
-
-            #Go through all image_observations, they are yolo detections with insufficient depth points
-            #If it shares class and a box center close enough to the tracks projection
-            #Consider the track to have been seen in the image
-            #TODO, 65 is a arbitrary parameter of max pixel distance
-            if projection is not None:
-                for i_o in image_observation:
-                    if i_o['class_id'] == track.obj_class and np.linalg.norm(
-                        np.asarray(i_o['bbox_center']) - np.asarray(projection['uv'])
-                        ) <= 65.0:
-                        seen_in_image = True
-                        break
-
             #If an object wasn't seen and should have been seen
             #and missed a dealine for having been seen
             #Consider it a missed detection
-            if (not seen_in_image and self._visible(projection)
+            if (isVisible(track.position, camera_position, R_world_robot)
                     and timestamp - track.last_visibility_check >= self.min_miss_interval):
                 track.missed_expected_detection(timestamp)
 

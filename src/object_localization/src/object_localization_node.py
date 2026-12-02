@@ -17,7 +17,7 @@ from image_geometry import PinholeCameraModel
 from scipy.spatial.transform import Rotation, Slerp
 from fleet_common.params import declare
 
-from simRealDepth import simRealDepth
+from simRealDepth import simRealDepth, removeBias
 
 from object_tracker import ObjectTracker
 
@@ -31,6 +31,8 @@ reportCroppedImages = False
 enemyClass = 'Ka-52 Enemy'
 
 camera_offset = np.array([0.36, 0.0, 0.55])
+camera_pitch = 0 # in degrees
+R_robot_camera = Rotation.from_euler('y', camera_pitch, degrees=True).as_matrix()
 
 maxOdomAge = 0.05
 minPublishRange = 1
@@ -41,6 +43,7 @@ class EnemyReader(Node):
     def __init__(self):
         super().__init__('enemy_reader')
         self.physical_oakd_optical_frame = declare(self,'physical_oakd_optical_frame',rclpy.Parameter.Type.BOOL,'Convert physical OAK-D optical coordinates to robot forward-left-up coordinates',default=False,)
+
         #Patameters:
         self.mad_multiplier = 3.5
         self.min_depth_tolerance = 0.05
@@ -176,7 +179,6 @@ class EnemyReader(Node):
 
         return p, Rotation.from_quat(q).as_matrix(), age <= 0.20
 
-
     def get_position_from_point_cloud(self, object_points):
 
         #Ensure x, y, z are finite and x is positve
@@ -201,35 +203,6 @@ class EnemyReader(Node):
         position = np.median(filtered, axis=0)
         
         return position
-
-    #Nested function, the inner project() will be sent to object_tracker
-    #And we do not use this file as an include there yet
-    def projector(self, robot_position, R_world_robot, width, height):
-
-        #position (@ is matrix multiplication)
-        camera_pos = robot_position + R_world_robot @ camera_offset
-
-        camera_rot = R_world_robot.T
-
-        #Guess 2D camera image pos from 3D objects position
-        def project(world_point):
-
-            x, y, z = camera_rot @ (world_point - camera_pos)
-
-            if x <= 0.0:
-                return None
-
-            #Calling camera models function with its own coordinate system
-            u, v = self.camera_model.project3dToPixel((-y, -z, x))
-
-            if not np.isfinite([u, v]).all():
-                return None
-
-            return {'uv': (float(u), float(v)),
-                    'forward_depth': float(x),
-                    'image_size': (width, height)}
-
-        return project
 
     #Updates estimate and publishes it
     #Called when a point cloud and YOLO pair is read, at most 0.1 s apart 
@@ -270,11 +243,7 @@ class EnemyReader(Node):
             if ownPointCloudNoise:
                 points = simRealDepth(points)
 
-            # Existing simulated depth correction.
-            points[:, :, 0] = points[:, :, 0] / (
-                1 - 0.00414 * points[:, :, 0]
-            )
-
+            points = removeBias(points)
 
         #get image seen by YOLO
         detection_time = self.message_time(detections_msg.header.stamp)
@@ -292,7 +261,6 @@ class EnemyReader(Node):
                 image_msg = image_entry[1]
 
         observations = [] #What we will send to object_tracker
-        image_observation = [] #The yolo observations with insufficient depth information
 
         #Loop through all YOLO detections
         #To save the objects global positions 
@@ -307,11 +275,6 @@ class EnemyReader(Node):
             obj_class = detection.results[0].hypothesis.class_id
             yolo_confidence = detection.results[0].hypothesis.score
             cx, cy = detection.bbox.center.position.x, detection.bbox.center.position.y
-
-            image_observation.append({
-                'class_id': obj_class,
-                'bbox_center': np.array([cx, cy], dtype=float),
-            })
 
             #Get bounding box corners
             w, h = detection.bbox.size_x, detection.bbox.size_y
@@ -334,7 +297,8 @@ class EnemyReader(Node):
                 )
                 continue
 
-            global_position = p_robot + R_world_robot @ (position + camera_offset)
+            #global_position = p_robot + R_world_robot @ (position + camera_offset)
+            global_position = p_robot + R_world_robot @ (R_robot_camera @ position + camera_offset)
 
             #Save object observation
             observations.append({
@@ -346,16 +310,12 @@ class EnemyReader(Node):
                 'bbox' : (x1, y1, x2, y2)
             })
 
-        #Create a function that goes from expected 3D object center to 2D camera image center
-        #This will be sent to object tracker as an input
-        project = (self.projector(p_robot, R_world_robot, cloud_msg.width, cloud_msg.height)
-                   if pose_fresh else None)
-
         #Call the Kalman filter on each track
         #As well was the data association
-        tracks = self.tracker.update(
-            observations, timestamp, project=project, image_observation=image_observation
-        )
+        camera_position = p_robot + R_world_robot @ camera_offset
+        R_world_camera = R_world_robot @ R_robot_camera
+
+        tracks = self.tracker.update(observations, timestamp, camera_position, R_world_camera)
 
         #For logging and ROS2 topic publishing
         confirmed_tracks = [
@@ -430,17 +390,6 @@ class EnemyReader(Node):
             objects_msg.objects.append(obj)
 
         self.objects_pub.publish(objects_msg)
-
-        #Log
-        for track in confirmed_tracks:
-            tx, ty, tz = track.position
-            self.get_logger().info(
-                f'ID={track.id} | '
-                f'{track.obj_class} | '
-                f'Global: ({tx:.2f}, {ty:.2f}, {tz:.2f}) | '
-                f'Observations={track.observations}'
-            )
-        print(flush=True)
 
 
 def main(args=None):
