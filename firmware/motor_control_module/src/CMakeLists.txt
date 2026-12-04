@@ -17,5 +17,6 @@ else()
 endif()
 
 idf_component_register(SRCS ${app_sources}
-    INCLUDE_DIRS "../include" "../include/drivers"
-                 "../include/protocols" "../include/control")
+    # Module headers live in their responsibility folders; shared config is at the root.
+    INCLUDE_DIRS "../include/drivers" "../include/protocols"
+                 "../include/control" "../include")
