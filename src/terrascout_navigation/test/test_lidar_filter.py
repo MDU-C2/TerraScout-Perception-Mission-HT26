@@ -120,45 +120,55 @@ class TestBasicValidity:
         mask = _filter_points(data, step, min_range_sq=0.0)
         assert mask.sum() == 0
 
-
 # ---------------------------------------------------------------------------
 # Blind-zone / minimum range tests
 # ---------------------------------------------------------------------------
 
+def _filter_range_only(data, step, **kwargs):
+    # Place the chassis exclusion box far away from the test points.
+    # No wheel exclusion cylinders are needed for range-only tests.
+    robot_geometry = (
+        (10.0, 11.0, 10.0, 11.0, 10.0, 11.0),
+        [],
+    )
+
+    return _filter_points(
+        data,
+        step,
+        robot_geometry=robot_geometry,
+        **kwargs,
+    )
+
 
 class TestMinRange:
     def test_removes_near_origin_noise(self):
-        """Near-zero points like (0.001, 0, 0) are blind-zone noise."""
         data, step = _make_cloud_data([(0.001, 0.0, 0.0)])
-        mask = _filter_points(data, step)  # default min_range_sq=0.25 (0.5m)
+        mask = _filter_range_only(data, step)
         assert mask.sum() == 0
 
     def test_keeps_point_beyond_blind_zone(self):
         data, step = _make_cloud_data([(1.0, 0.0, 0.0)])
-        mask = _filter_points(data, step)
+        mask = _filter_range_only(data, step)
         assert mask.sum() == 1
 
     def test_boundary_exactly_at_blind_zone(self):
-        """Point at exactly 0.5m should be excluded (> not >=)."""
         data, step = _make_cloud_data([(0.5, 0.0, 0.0)])
-        mask = _filter_points(data, step)  # 0.5^2 = 0.25 == min_range_sq, not >
+        mask = _filter_range_only(data, step)
         assert mask.sum() == 0
 
     def test_point_just_beyond_blind_zone(self):
         data, step = _make_cloud_data([(0.51, 0.0, 0.0)])
-        mask = _filter_points(data, step)
+        mask = _filter_range_only(data, step)
         assert mask.sum() == 1
 
     def test_custom_blind_zone(self):
-        """With min_range_sq=0.01 (0.1m), a point at 0.2m passes."""
         data, step = _make_cloud_data([(0.2, 0.0, 0.0)])
-        mask = _filter_points(data, step, min_range_sq=0.01)
+        mask = _filter_range_only(data, step, min_range_sq=0.01)
         assert mask.sum() == 1
 
     def test_disabled_blind_zone(self):
-        """With min_range_sq=0.0, even near-zero passes (if non-zero)."""
         data, step = _make_cloud_data([(0.001, 0.0, 0.0)])
-        mask = _filter_points(data, step, min_range_sq=0.0)
+        mask = _filter_range_only(data, step, min_range_sq=0.0)
         assert mask.sum() == 1
 
 
@@ -176,9 +186,21 @@ class TestRobotSelfFilter:
         assert mask.sum() == 0
 
     def test_removes_wheel_or_underbody_return(self):
-        # Front-left wheel lower surface: coordinates relative to lidar_link.
-        data, step = _make_cloud_data([(0.195, 0.345, -0.79)])
+        _, wheels = _test_robot_geometry()
+
+        wheel_x, wheel_y, wheel_z, radius, half_width = wheels[0]
+
+        # Point near the bottom of the wheel exclusion cylinder,
+        # 1 cm inside the padded radius.
+        point = (
+            wheel_x,
+            wheel_y,
+            wheel_z - radius + 0.01,
+        )
+
+        data, step = _make_cloud_data([point])
         mask = _filter_points(data, step, min_range_sq=0.0)
+
         assert mask.sum() == 0
 
     def test_keeps_ground_below_chassis_envelope(self):

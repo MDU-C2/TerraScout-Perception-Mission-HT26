@@ -2,9 +2,9 @@
   "configById": {
     "Image!1pv38o0": {
       "imageMode": {
-        "imageTopic": "/<robot_namespace>/oakd/rgb/image_raw",
-        "calibrationTopic": "/<robot_namespace>/oakd/rgb/camera_info"
+        "imageTopic": "/<robot_namespace>/oakd/detections_image"
       },
+
       "cameraState": {
         "distance": 20,
         "perspective": true,
