@@ -40,6 +40,18 @@ class Esp32MotorBridge(Node):
         self._command_topic = declare(
             self, "cmd_vel_topic", Parameter.Type.STRING, "Input stamped velocity topic"
         )
+        self._serial_transport = declare(
+            self,
+            "serial_transport",
+            Parameter.Type.STRING,
+            "Serial transport: native_usb or uart",
+            constraints="one of native_usb or uart",
+            default="native_usb",
+        )
+        if self._serial_transport not in ("native_usb", "uart"):
+            raise ValueError(
+                "configure ESP32 bridge failed: serial transport must be native_usb or uart"
+            )
         self._baud_rate = declare(
             self,
             "baud_rate",
@@ -109,9 +121,13 @@ class Esp32MotorBridge(Node):
         self._safety_stop_pub = self.create_publisher(Bool, "safety_stop", 10)
         self.create_subscription(TwistStamped, self._command_topic, self._on_command, 10)
         self.create_timer(self._publish_period, self._tick)
+        transport = (
+            "native USB Serial/JTAG"
+            if self._serial_transport == "native_usb"
+            else f"UART at {self._baud_rate} baud, 8E1"
+        )
         self.get_logger().info(
-            f"ESP32 motor bridge: {self._command_topic} -> {self._serial_port} at "
-            f"{self._baud_rate} baud, 8E1"
+            f"ESP32 motor bridge: {self._command_topic} -> {self._serial_port} over {transport}"
         )
 
     def _on_command(self, message):
@@ -137,7 +153,11 @@ class Esp32MotorBridge(Node):
                 self._serial_port,
                 baudrate=self._baud_rate,
                 bytesize=serial.EIGHTBITS,
-                parity=serial.PARITY_EVEN,
+                parity=(
+                    serial.PARITY_NONE
+                    if self._serial_transport == "native_usb"
+                    else serial.PARITY_EVEN
+                ),
                 stopbits=serial.STOPBITS_ONE,
                 timeout=0,
                 write_timeout=0.1,

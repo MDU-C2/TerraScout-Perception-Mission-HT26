@@ -15,11 +15,3 @@
         topic: platform/safety_stop
         timeout: 0.3
         priority: 255
-      estop:
-        topic: estop_lock
-        timeout: 0.5
-        priority: 255
-      autonomy:
-        topic: autonomy_lock
-        timeout: 0.5
-        priority: 50
