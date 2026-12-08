@@ -25,7 +25,9 @@ each upload replaces the program on the ESP32.
 ```
 
 Exit the monitor with Control+C before uploading. Keep SB disabled at startup.
-Use native USB Serial/JTAG for logs; UART0 is reserved for the NUC connection.
+The normal vehicle application uses native USB Serial/JTAG for its binary NUC
+link, so runtime firmware logs are suppressed on that port. Diagnostic builds
+continue to use it for logs.
 
 | Environment | Application | Motor commands |
 |---|---|---|

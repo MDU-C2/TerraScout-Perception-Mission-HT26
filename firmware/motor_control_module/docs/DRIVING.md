@@ -25,9 +25,11 @@ and both monitor displays. Input is rescaled smoothly outside each band.
 The RadioMaster receiver connects to SBUS RX GPIO22. It uses CH3 (index 2)
 for throttle and CH1 (index 0) for steering. The current transmitter uses
 `SBUS_THROTTLE_SIGN=-1`: decreasing raw throttle requests forward wheel motion.
-This calibration applies only to the manual throttle axis; steering and physical
-motor/NUC direction conventions are unchanged. Confirm forward/reverse at a small
-command with the wheels raised after changing receiver or transmitter settings.
+This calibration applies only to the manual throttle axis. Positive NUC linear
+commands are inverted during autonomous conversion to match the observed NUC
+forward direction; angular commands are unchanged. Confirm forward/reverse at a
+small command with the wheels raised after changing receiver or transmitter
+settings.
 Motor CAN runs at 1 Mbit/s on configured GPIO7 TX / GPIO6 RX. Motor IDs are
 1/3 left, 2/4 right. Manual speed requests are limited to 10,300 ERPM (about 0.999 m/s with the configured
 21 pole pairs, 9:1 gearing and 0.175 m wheel radius).
@@ -56,10 +58,9 @@ resume motion automatically. Hardware verification of this recovery is pending.
 Controller command watchdogs and independent emergency stopping remain required;
 zero ERPM is not torque disable. The control loop runs every 50 ms.
 
-The NUC link is 115200 baud, 8 data bits, even parity, one stop bit (8E1), UART0
-GPIO17 TX / GPIO18 RX. Match these settings at the NUC. Logging is configured
-for the native USB Serial/JTAG port, so it does not share UART0 with the NUC.
-Use the ESP32 native USB port for the serial monitor.
+The normal vehicle build carries NUC commands and telemetry over the ESP32-C6
+native USB Serial/JTAG connection. Runtime firmware logs are suppressed on this
+shared binary channel. The NUC no longer uses UART0 GPIO17/GPIO18.
 
 ## Separate battery bus
 
@@ -202,12 +203,15 @@ A separate autonomy test should stop NUC command transmission with radio and CAN
 still active. Confirm SB OFF overrides the ramp. Hardware validation is pending;
 do not increase test speed until the low-speed stopping behavior is acceptable.
 
-## NUC UART bridge
+## NUC native USB bridge
 
-The full-duplex NUC link is 115200 baud, 8 data bits, even parity, one stop bit
-(8E1), UART0 GPIO17 TX / GPIO18 RX. Cross TX/RX between the ESP32 and host.
-Logging is configured for the native USB Serial/JTAG port, so it does not share
-UART0 with the NUC. Use the ESP32 native USB port for the serial monitor.
+Connect the ESP32-C6 native USB Serial/JTAG port directly to the NUC. The
+vehicle firmware installs the USB Serial/JTAG driver and carries the NUC binary
+protocol over that connection; UART0 wiring and a USB-to-UART adapter are not
+required. Runtime ESP logs are suppressed because log text would corrupt the
+binary stream. Boot output may appear during startup, before the protocol task
+starts; the host parser resynchronizes on valid telemetry frames.
+Do not run a serial monitor on this port while the ROS bridge is connected.
 
 The host sends fixed 10-byte commands: `0xA5`, signed little-endian linear
 velocity in mm/s, signed angular velocity in mrad/s, then XOR of the first nine
@@ -223,11 +227,12 @@ negative on the left and positive on the right.
 
 ## ROS host bridge
 
-Run the bridge with its configuration on the computer connected to UART0:
+Run the bridge on the NUC using the native USB Serial/JTAG device:
 
 ```sh
 ros2 run terrascout_hardware esp32_motor_bridge --ros-args \
-  -p serial_port:=/dev/ttyUSB0 \
+  -p serial_port:=/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_YOUR-ID-if00 \
+  -p serial_transport:=native_usb \
   -p cmd_vel_topic:=cmd_vel \
   -p baud_rate:=115200 \
   -p command_timeout:=0.2 \
@@ -237,7 +242,8 @@ ros2 run terrascout_hardware esp32_motor_bridge --ros-args \
   -p pole_pairs:=21
 ```
 
-The node accepts `geometry_msgs/msg/TwistStamped` on relative topic `cmd_vel`
+The native USB transport does not use UART baud or parity settings. The node
+accepts `geometry_msgs/msg/TwistStamped` on relative topic `cmd_vel`
 and sends linear velocity in mm/s and angular velocity in mrad/s. Differential
 drive conversion, drivetrain ratios and the autonomous limits described below are applied on the
 ESP32. The bridge's `gear_ratio` and `pole_pairs` parameters are used only to
@@ -264,16 +270,16 @@ data. The ESP32 firmware is the sole motor CAN controller; there is no parallel
 host-side SocketCAN motor driver.
 
 
-## Separate autonomous speed limits
+## Separate Autonomous speed limits
 
-Manual driving retains its 10,300 ERPM wheel limit. Autonomous UART commands
+Manual driving retains its 10,300 ERPM wheel limit. Autonomous USB commands
 are limited to ±1.0 m/s at the vehicle centre and ±1.0 rad/s rotation before
 wheel mixing. The common output ceiling is 16,000 ERPM; if reached, both sides
 are scaled together to preserve curvature. These are software settings, not
 verified motor ratings or measured ground-speed guarantees.
 
-With the currently configured 0.96 m track, a 1 m/s, 1 rad/s command requests
-0.52 m/s on the inside and 1.48 m/s on the outside (about 15,264 ERPM).
+With the currently configured 0.9 m track, a 1 m/s, 1 rad/s command requests
+0.55 m/s on the inside and 1.45 m/s on the outside (about 14,954 ERPM).
 The outside wheel can exceed the manual limit without increasing centre speed.
 Confirm the track measurement: simulation still uses 0.69 m. Test autonomous
 forward, reverse, turns and command-loss stopping at low speed before full-speed

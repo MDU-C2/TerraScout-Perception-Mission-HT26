@@ -22,6 +22,20 @@ enum {GPIO_NUM_4=4,GPIO_NUM_5=5,GPIO_NUM_6=6,GPIO_NUM_7=7,GPIO_NUM_17=17,GPIO_NU
     (tmp / "driver/uart.h").write_text("""#pragma once
 using uart_port_t=int; enum {UART_NUM_0=0,UART_NUM_1=1};
 """)
+    (tmp / "driver/usb_serial_jtag.h").write_text("""#pragma once
+#include <cstddef>
+#include <cstdint>
+#include "freertos/FreeRTOS.h"
+struct usb_serial_jtag_driver_config_t {uint32_t tx_buffer_size;uint32_t rx_buffer_size;};
+int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t*);
+int usb_serial_jtag_driver_uninstall();
+int usb_serial_jtag_read_bytes(void*,uint32_t,TickType_t);
+int usb_serial_jtag_write_bytes(const void*,size_t,TickType_t);
+""")
+    (tmp / "esp_err.h").write_text("""#pragma once
+#include <cstdlib>
+#define ESP_ERROR_CHECK(call) do { if ((call) != 0) std::abort(); } while(0)
+""")
     (tmp / "can.hpp").write_text("""#pragma once
 #include <cstdint>
 #include <vector>
@@ -52,8 +66,24 @@ class Sbus {public:Sbus(int,int){} bool read(SbusFrame&,int){return false;}
 int64_t last_frame_time_us()const{return 0;}
 unsigned good_frames()const{return 0;} unsigned bad_windows()const{return 0;}};
 """)
-    (tmp / "esp_log.h").write_text("#pragma once\n#define ESP_LOGW(...) do {} while(0)\n#define ESP_LOGI(...) do {} while(0)\n#define ESP_LOGE(...) do {} while(0)\n")
-    (tmp / "uart.hpp").write_text("#pragma once\n#include <cstdint>\nclass Uart {public: Uart(int,int,int,int){} int receive_exact(uint8_t*,unsigned,int){return 0;} int send(const uint8_t*,unsigned){return 0;}};\n")
+    (tmp / "esp_log.h").write_text("""#pragma once
+#include <cstdarg>
+using vprintf_like_t = int (*)(const char*, va_list);
+inline vprintf_like_t esp_log_set_vprintf(vprintf_like_t output) { return output; }
+#define ESP_LOGW(...) do {} while(0)
+#define ESP_LOGI(...) do {} while(0)
+#define ESP_LOGE(...) do {} while(0)
+""")
+    (tmp / "usb_serial_jtag.hpp").write_text("""#pragma once
+#include <cstddef>
+#include <cstdint>
+#include "freertos/FreeRTOS.h"
+class UsbSerialJtag {
+public:
+    int receive_exact(uint8_t*, size_t, TickType_t) { return 0; }
+    int send(const uint8_t*, size_t) { return 0; }
+};
+""")
     (tmp / "freertos").mkdir()
     (tmp / "freertos/FreeRTOS.h").write_text("""#pragma once
 using QueueHandle_t=void*; using TickType_t=unsigned;
@@ -155,7 +185,7 @@ int main() {
     can.sent.clear();
     int32_t left=0, right=0;
     autonomous_twist_to_erpm(1000,0,left,right);
-    assert(left<0 && right>0 && left==-right);
+    assert(left>0 && right<0 && left==-right);
     autonomous_twist_to_erpm(0,1000,left,right);
     assert(left>0 && right>0);
     autonomous_twist_to_erpm(100000,0,left,right);
@@ -164,10 +194,10 @@ int main() {
     assert(left==straight_left && right==straight_right);
     autonomous_twist_to_erpm(1000,1000,left,right);
     const double expected_ratio =
-        (1000.0-config::WHEEL_SEPARATION_M*1000.0/2.0) /
-        (1000.0+config::WHEEL_SEPARATION_M*1000.0/2.0);
+        (1000.0+config::WHEEL_SEPARATION_M*1000.0/2.0) /
+        (1000.0-config::WHEEL_SEPARATION_M*1000.0/2.0);
     assert(std::abs(static_cast<double>(left)/right+expected_ratio)<0.001);
-    assert(right > config::MANUAL_MAX_MOTOR_ERPM);
+    assert(left > config::MANUAL_MAX_MOTOR_ERPM);
     const int32_t turn_left=left, turn_right=right;
     autonomous_twist_to_erpm(2147483647,2147483647,left,right);
     assert(left==turn_left && right==turn_right); // body limits apply before mixing
@@ -402,11 +432,16 @@ static int queue_read(void*q,void*v,unsigned) {
   }
   *static_cast<BatteryInput*>(v)=b;return 1;
  }
+<<<<<<< HEAD
  if(q==nuc_input_queue && scenario==3 && (tick<=20 || tick>=25)) {
   // Arrange command age so the configured NUC timeout occurs at tick 24,
   // matching the RC-loss scenario even when their timeout values differ.
   const int64_t age = tick<=20 ? config::NUC_INPUT_TIMEOUT_US-200000 : 0;
   *static_cast<NucInput*>(v)={500,0,test_now-age};return 1;
+=======
+ if(q==nuc_input_queue && scenario==3 && (tick<=14 || tick>=25)) {
+  *static_cast<NucInput*>(v)={500,0,test_now};return 1;
+>>>>>>> c8439b5 (Edit ESP32 to communicate over USB interface instead of UART pins)
  }
  return 0;
 }
@@ -420,12 +455,13 @@ static void advance() {
  assert(Can::all_sent.size()==4);
  const auto output=decode(Can::all_sent.front());
  history.push_back(output);
- if(tick==24) assert(output<0); // first stop command retains the last setpoint
+ if(tick==24) assert(scenario==3?output>0:output<0); // first stop command retains the last setpoint
  if(tick==26 && scenario==4)assert(output==0); // failed TX cancels ramp
  if(tick==25 && (scenario==1 || scenario==2)) assert(output==0); // OFF/fault abort
  if(tick>=30 && tick<=33) assert(output==0); // deadline and rearm hold
  if(tick==34) {
-  if(scenario==0 || scenario==3)assert(output<0); // explicit rearm succeeds
+  if(scenario==0 || scenario==3)
+   assert(scenario==3?output>0:output<0); // explicit rearm succeeds
   throw std::runtime_error("done");
  }
  Can::all_sent.clear();++tick;test_now+=50000;
@@ -443,8 +479,13 @@ int main() {
   assert(history.size()==35);
   if(scenario==0 || scenario==3) {
    // Restored RC/NUC at tick 25 cannot interrupt deceleration or resume driving.
-   for(unsigned n=25;n<=30;++n)assert(history[n]>=history[n-1]);
-   assert(history[25]<0 && history[29]<0 && history[30]==0);
+   if(scenario==3) {
+    for(unsigned n=25;n<=30;++n)assert(history[n]<=history[n-1]);
+    assert(history[25]>0 && history[29]>0 && history[30]==0);
+   } else {
+    for(unsigned n=25;n<=30;++n)assert(history[n]>=history[n-1]);
+    assert(history[25]<0 && history[29]<0 && history[30]==0);
+   }
   }
  }
 }
@@ -452,6 +493,7 @@ int main() {
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-I", str(tmp),
                     str(tmp / "drive_control.cpp"), str(tmp / "cubemars_protocol.cpp"),
                     str(root / "src/protocols/nuc_protocol.cpp"),
+                    str(root / "src/protocols/bms_interface.cpp"),
                     str(tmp / "app_test.cpp"), "-o", str(tmp / "app_test")], check=True)
     subprocess.run([str(tmp / "app_test")], check=True)
     # Execute the same real control loop with both CAN tasks configured and
@@ -463,4 +505,55 @@ int main() {
                     str(root / "src/protocols/bms_interface.cpp"),
                     str(tmp / "app_test.cpp"), "-o", str(tmp / "combined_test")], check=True)
     subprocess.run([str(tmp / "combined_test")], check=True)
+    transport_test_dir = tmp / "usb_transport"
+    transport_test_dir.mkdir()
+    (transport_test_dir / "usb_transport_test.cpp").write_text(r'''
+#include "usb_serial_jtag.hpp"
+#include "driver/usb_serial_jtag.h"
+#include <algorithm>
+#include <cassert>
+#include <cstring>
+#include <vector>
+static std::vector<uint8_t> input, output;
+static size_t input_offset=0;
+static int installs=0, uninstalls=0;
+int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t *config) {
+    assert(config->tx_buffer_size>0 && config->rx_buffer_size>64);
+    ++installs; return 0;
+}
+int usb_serial_jtag_driver_uninstall() { ++uninstalls; return 0; }
+int usb_serial_jtag_read_bytes(void *buf,uint32_t len,TickType_t) {
+    const size_t count=std::min({size_t(len),input.size()-input_offset,size_t(2)});
+    std::memcpy(buf,input.data()+input_offset,count);
+    input_offset+=count;
+    return static_cast<int>(count);
+}
+int usb_serial_jtag_write_bytes(const void *buf,size_t len,TickType_t) {
+    const auto *bytes=static_cast<const uint8_t*>(buf);
+    output.assign(bytes,bytes+len);
+    return static_cast<int>(len);
+}
+int main() {
+    {
+        UsbSerialJtag serial;
+        assert(installs==1);
+        input={0xA5,1,2,3,4}; input_offset=0;
+        uint8_t received[5]{};
+        assert(serial.receive_exact(received,sizeof(received),10)==5);
+        assert(std::memcmp(received,input.data(),input.size())==0);
+        const uint8_t command[]={0xA5,0,1};
+        assert(serial.send(command,sizeof(command))==3);
+        assert(output==std::vector<uint8_t>(command,command+3));
+        input={9,8,7}; input_offset=0;
+        assert(serial.receive_exact(received,sizeof(received),10)==3);
+    }
+    assert(uninstalls==1);
+}
+''')
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
+                    "-Werror", "-I", str(root / "include/drivers"), "-I", str(tmp),
+                    str(root / "src/drivers/usb_serial_jtag.cpp"),
+                    str(transport_test_dir / "usb_transport_test.cpp"),
+                    "-o", str(tmp / "usb_transport_test")], check=True)
+    subprocess.run([str(tmp / "usb_transport_test")], check=True)
 print("Drive host tests passed")

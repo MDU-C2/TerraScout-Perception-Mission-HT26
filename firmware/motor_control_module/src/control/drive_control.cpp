@@ -276,7 +276,7 @@ void autonomous_twist_to_erpm(
   static_assert(config::AUTONOMOUS_MAX_LINEAR_M_S > 0.0);
   static_assert(config::AUTONOMOUS_MAX_ANGULAR_RAD_S > 0.0);
   static_assert(config::MAX_MOTOR_ERPM >= config::MANUAL_MAX_MOTOR_ERPM);
-  const double linear_m_s = std::clamp(linear_mm_s / 1000.0,
+  const double linear_m_s = std::clamp(-linear_mm_s / 1000.0,
     -config::AUTONOMOUS_MAX_LINEAR_M_S, config::AUTONOMOUS_MAX_LINEAR_M_S);
   const double angular_rad_s = std::clamp(angular_mrad_s / 1000.0,
     -config::AUTONOMOUS_MAX_ANGULAR_RAD_S, config::AUTONOMOUS_MAX_ANGULAR_RAD_S);

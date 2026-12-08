@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdarg>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -14,7 +15,7 @@
 #include "freertos/task.h"
 #include "nuc_protocol.hpp"
 #include "sbus.hpp"
-#include "uart.hpp"
+#include "usb_serial_jtag.hpp"
 
 namespace {
 
@@ -22,6 +23,12 @@ constexpr char TAG[] = "MAIN";
 QueueHandle_t rc_input_queue = nullptr;
 QueueHandle_t nuc_input_queue = nullptr;
 QueueHandle_t telemetry_queue = nullptr;
+
+int discard_usb_log_output(const char *, va_list)
+{
+  return 0;
+}
+
 struct BatteryInput {
   bool fresh = false;
   uint32_t faults = 0;
@@ -123,7 +130,7 @@ void sbus_task(void *)
 
 void nuc_task(void *)
 {
-  Uart uart(config::NUC_UART, config::NUC_TX_PIN, config::NUC_RX_PIN, config::NUC_BAUDRATE);
+  UsbSerialJtag usb_serial;
   uint8_t packet[config::NUC_PACKET_SIZE] = {};
   NucInput input;
   NucTelemetry telemetry;
@@ -132,10 +139,10 @@ void nuc_task(void *)
   int64_t last_telemetry_us = 0;
 
   while (true) {
-    if (uart.receive_exact(packet, 1, pdMS_TO_TICKS(10)) == 1 &&
+    if (usb_serial.receive_exact(packet, 1, pdMS_TO_TICKS(10)) == 1 &&
         packet[0] == config::NUC_START_BYTE) {
       if (
-        uart.receive_exact(packet + 1, config::NUC_PACKET_SIZE - 1, pdMS_TO_TICKS(20)) !=
+        usb_serial.receive_exact(packet + 1, config::NUC_PACKET_SIZE - 1, pdMS_TO_TICKS(20)) !=
           config::NUC_PACKET_SIZE - 1 ||
         nuc_checksum(packet) != packet[config::NUC_PACKET_SIZE - 1]) {
         const int64_t now = esp_timer_get_time();
@@ -161,7 +168,7 @@ void nuc_task(void *)
     if (now - last_telemetry_us >= 100000) {
       xQueueReceive(telemetry_queue, &telemetry, 0);
       const auto response = nuc_encode_telemetry(telemetry);
-      if (uart.send(response.data(), response.size()) != response.size()) {
+      if (usb_serial.send(response.data(), response.size()) != response.size()) {
         ESP_LOGW("NUC", "Failed to send wheel/BMS status");
       }
       last_telemetry_us = now;
@@ -469,6 +476,7 @@ void control_task(void *)
 
 extern "C" void app_main(void)
 {
+  esp_log_set_vprintf(discard_usb_log_output);
   rc_input_queue = xQueueCreate(1, sizeof(ControllerInput));
   nuc_input_queue = xQueueCreate(1, sizeof(NucInput));
   telemetry_queue = xQueueCreate(1, sizeof(NucTelemetry));

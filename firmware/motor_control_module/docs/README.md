@@ -14,12 +14,13 @@
 ```text
 SBUS receiver --> manual mixing ----+
                                    +--> application supervision --> motor output --> CAN
-NUC UART ------> autonomous command-+             ^
+NUC USB Serial/JTAG --> autonomous-+             ^
                                                  |
                                     motor feedback / optional BMS status
 ```
 
-The layout separates applications, hardware drivers, protocols, control helpers,
+The native USB Serial/JTAG link carries the binary NUC protocol; runtime firmware
+logs are suppressed on that shared channel. The layout separates applications, hardware drivers, protocols, control helpers,
 public headers, tests and documentation. It does not claim all responsibilities
 have already been extracted: the vehicle application still parses NUC packets,
 tracks decoded motor feedback, applies battery policy and makes safety decisions.

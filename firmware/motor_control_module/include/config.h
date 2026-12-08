@@ -37,11 +37,7 @@ inline constexpr int        SBUS_THROTTLE_SIGN = -1;
 inline constexpr int        SBUS_STEERING_SIGN = 1;
 inline constexpr size_t      SBUS_UART_RX_BUFFER = 256;
 
-// NUC command input
-inline constexpr uart_port_t NUC_UART = UART_NUM_0;
-inline constexpr gpio_num_t  NUC_TX_PIN = GPIO_NUM_17;
-inline constexpr gpio_num_t  NUC_RX_PIN = GPIO_NUM_18;
-inline constexpr int         NUC_BAUDRATE = 115200;
+// NUC command input over native USB Serial/JTAG
 inline constexpr uint8_t     NUC_START_BYTE = 0xA5;
 inline constexpr size_t      NUC_PACKET_SIZE = 10;
 // Maximum age of a cached autonomous command, independent of queue arrival.
@@ -54,7 +50,11 @@ inline constexpr uint8_t MOTOR_REAR_LEFT = 3;
 inline constexpr uint8_t MOTOR_REAR_RIGHT = 4;
 inline constexpr int     POLE_PAIRS = 21;
 inline constexpr int     GEAR_RATIO = 9;
+<<<<<<< HEAD
 inline constexpr double WHEEL_SEPARATION_M = 0.9;
+=======
+inline constexpr double WHEEL_SEPARATION_M = 0.815;
+>>>>>>> c8439b5 (Edit ESP32 to communicate over USB interface instead of UART pins)
 inline constexpr double WHEEL_RADIUS_M = 0.175;
 // Manual wheel limit stays unchanged. Autonomous limits apply to the vehicle
 // centre before mixing; the output ceiling allows faster outside wheels.
