@@ -30,6 +30,10 @@ MISSION_ROUTES = {
         'WP20', 'WP11', 'WP4', 'WP17', 'WP8', 'WP19', 'WP6', 'WP13', 'WP10', 'WP15',
     ]),
     '5': ('Västerås mission', ['Vasteras WP1', 'Vasteras WP2']),
+    '6': ('Västerås 2', [
+        'Vasteras 2 WP06-F', 'Vasteras 2 WP05-E', 'Vasteras 2 WP04-D',
+        'Vasteras 2 WP03-C', 'Vasteras 2 WP02-B', 'Vasteras 2 WP01-A',
+    ]),
 }
 
 
