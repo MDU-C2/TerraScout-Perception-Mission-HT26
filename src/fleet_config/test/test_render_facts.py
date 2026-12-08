@@ -91,11 +91,52 @@ def test_twist_mux_locks_have_positive_timeouts(rendered):
             if process.executable != "twist_mux":
                 continue
             locks = process_parameters(manifest, process)["locks"]
-            assert locks, f"{manifest.unit} twist_mux has no locks"
+            assert set(locks) == {"safety_stop"}, (
+                f"{manifest.unit} twist_mux should retain only the hardware safety-stop lock"
+            )
             for name, lock in locks.items():
                 assert lock["timeout"] > 0, (
                     f"{manifest.unit} twist_mux lock {name} timeout {lock['timeout']}"
                 )
+
+
+def test_teleop_and_nav2_commands_are_prioritized_on_cmd_vel(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        model, "SITE_FILE", model.SOURCE_ROOT / "fleet_config" / "site.example.yaml"
+    )
+    out = tmp_path / "terrascout-physical"
+    render_target("terrascout-physical", Instance(1), out)
+    manifest = next(unit_manifests(out))
+
+    stamper = next(p for p in manifest.processes if p.name == "twist_stamper")
+    assert stamper.remaps["cmd_vel_in"] == "cmd_vel_teleop"
+    assert stamper.remaps["cmd_vel_out"] == "cmd_vel_joy"
+
+    mux = next(p for p in manifest.processes if p.executable == "twist_mux")
+    mux_params = process_parameters(manifest, mux)
+    assert mux.remaps["cmd_vel_out"] == "cmd_vel"
+    assert mux_params["use_stamped"] is True
+    assert mux_params["topics"]["joy_control"] == {
+        "topic": "cmd_vel_joy",
+        "timeout": 0.5,
+        "priority": 100,
+    }
+    assert mux_params["topics"]["auto_control"] == {
+        "topic": "cmd_vel_auto",
+        "timeout": 0.5,
+        "priority": 10,
+    }
+    assert (
+        mux_params["topics"]["joy_control"]["priority"]
+        > mux_params["topics"]["auto_control"]["priority"]
+    )
+
+    nav2 = next(p for p in manifest.processes if p.name == "nav2")
+    controller = next(c for c in nav2.load if c.node_name == "controller_server")
+    assert controller.remaps["cmd_vel"] == "cmd_vel_nav"
+    collision_monitor = next(c for c in nav2.load if c.node_name == "collision_monitor")
+    nav2_params = parameters(manifest, collision_monitor.params, collision_monitor.node_name)
+    assert nav2_params["cmd_vel_out_topic"] == "cmd_vel_auto"
 
 
 def test_terrascout_uses_esp32_bridge_instead_of_host_can_drivers(rendered):

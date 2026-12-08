@@ -1,4 +1,4 @@
-base_height: 0.33 # Midle point of central chassi
+base_height: 0.33 
 outline:
   length: 0.98
   width: 0.97
@@ -10,7 +10,7 @@ wheel:
   radius: 0.175
   width: 0.145
   x: 0.295
-  separation: 0.9
+  separation: 0.815
 lidar:
   x: 0.22
   z: 0.48

@@ -31,9 +31,15 @@ _LIVOX_NOISE_MASK = 0x3F
 # Margins around the URDF collision geometry (metres).
 # Preserve the existing experimentally determined exclusion regions.
 CHASSIS_X_MARGIN = 0.05
+<<<<<<< HEAD
 CHASSIS_Y_MARGIN = 0.30
 CHASSIS_Z_LOWER_MARGIN = 0.155
 CHASSIS_Z_UPPER_MARGIN = 0.400
+=======
+CHASSIS_Y_MARGIN = 0.50
+CHASSIS_Z_LOWER_MARGIN = 0.155
+CHASSIS_Z_UPPER_MARGIN = 0.40
+>>>>>>> c28bb88 (Adjust lidar filter, robot geometry, update tests)
 
 WHEEL_RADIUS_MARGIN = 0.025
 WHEEL_WIDTH_MARGIN = 0.0175
@@ -73,7 +79,11 @@ def _geometry_from_urdf(urdf_xml):
     chassis = links["base_link"].find("collision")
     _require_unrotated(chassis.find("origin"), "Chassis collision")
 
+<<<<<<< HEAD
     # The chassis center in LiDAR link coordinates frame 
+=======
+    # Chassi center relative to lidar origin.
+>>>>>>> c28bb88 (Adjust lidar filter, robot geometry, update tests)
     chassis_center = _xyz(chassis.find("origin")) - lidar_xyz
 
     chassis_size = np.fromstring(chassis.find("geometry/box").get("size"),sep=" ",)

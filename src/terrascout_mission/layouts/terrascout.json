@@ -91,7 +91,7 @@
     },
     "Teleop!4667xc6": {
       "topic": "/<robot_namespace>/cmd_vel_teleop",
-      "publishRate": 1,
+      "publishRate": 10,
       "upButton": {
         "field": "linear-x",
         "value": 1

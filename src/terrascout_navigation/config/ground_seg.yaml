@@ -24,7 +24,7 @@
     minZ: -1.5
     # Crop only published obstacle returns relative to base_footprint. raw_points
     # remains unmodified so Nav2 can still raytrace/clear the wider cloud.
-    obstacle_min_height: 0.10
+    obstacle_min_height: 0.3
     obstacle_max_height: 1.5
     downsample: false
     downsample_resolution: 0.08

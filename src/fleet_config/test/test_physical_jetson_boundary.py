@@ -79,7 +79,7 @@ def test_physical_boundary_is_in_rendered_description_and_zenoh_acl(tmp_path, mo
     assert exported[TF] == exported[TF_STATIC] == "tf2_msgs/msg/TFMessage"
     assert imported[GRID] == "grid_map_msgs/msg/GridMap"
     assert imported[DETECTIONS] == "vision_msgs/msg/Detection2DArray"
-    assert imported[DETECTIONS_IMAGE] == "sensor_msgs/msg/Image"
+    assert imported[DETECTIONS_IMAGE] == "sensor_msgs/msg/CompressedImage"
     assert imported[POINTS] == "sensor_msgs/msg/PointCloud2"
     assert imported[CAMERA_INFO] == "sensor_msgs/msg/CameraInfo"
     assert imported[RGB] == "sensor_msgs/msg/Image"

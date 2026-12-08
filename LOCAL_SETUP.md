@@ -77,7 +77,13 @@ python3 src/terrascout_navigation/terrascout_navigation/scripts/process_mission_
 
 Pass `--bag /absolute/path/to/rosbag_directory` to select a bag explicitly; add `--show-trajectory` to open the trajectory plot. Do not source top-level `install/setup.bash` for host-side processing: it may contain container-only paths. Trajectory comparison measures relative drift after first-pose alignment, not absolute localization accuracy. Simulation scoring is not proof of physical performance.
 
-## PC–Jetson and physical setup
+## NUC–Jetson and physical setup
+
+Run:
+
+export SAGE_PHYSICAL_ROUTER_ADDRESS=192.168.10.20
+make up TARGET=terrascout-physical
+
 
 For distributed simulation, configure the PC's current IP/interface and make the ROS domain and Zenoh endpoint agree with the Jetson. SSH administers the Jetson; Zenoh transports ROS data. Follow the [PC–Jetson migration checklist](docs/TerraScout_Jetson_Migration_Checklist.md) and verify addresses on the actual machines.
 

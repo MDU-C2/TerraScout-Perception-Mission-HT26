@@ -25,7 +25,7 @@
     - ^/<robot_namespace>/fixposition/odometry_smooth$
     - ^/<robot_namespace>/fixposition/speed$
     # - ^/<robot_namespace>/fast_lio/cloud_registered$
-    - ^/<robot_namespace>/fast_lio/odometry$
+    # - ^/<robot_namespace>/fast_lio/odometry$
     - ^/<robot_namespace>/fast_lio/path$
     # - ^/<robot_namespace>/front_camera/camera_info$
     # - ^/<robot_namespace>/front_camera/image$
@@ -56,7 +56,7 @@
     - ^/<robot_namespace>/enemies$
     - ^/<robot_namespace>/tracked_objects$
     - ^/<robot_namespace>/odom$
-    - ^/<robot_namespace>/odom_gt$
+    # - ^/<robot_namespace>/odom_gt$
     - ^/<robot_namespace>/polygon_stop$
     - ^/<robot_namespace>/polygon_slowdown$
     - ^/<robot_namespace>/plan$
@@ -75,6 +75,7 @@
     # - ^/<robot_namespace>/front_depth/image$
     # - ^/<robot_namespace>/front_depth/points$
     best_effort_qos_topic_whitelist:
+    - ^/<robot_namespace>/oakd/detections_image$
     - ^/<robot_namespace>/fixposition/odometry_enu$
     - ^/<robot_namespace>/fixposition/odometry_llh$
     - ^/<robot_namespace>/fixposition/odometry_smooth$

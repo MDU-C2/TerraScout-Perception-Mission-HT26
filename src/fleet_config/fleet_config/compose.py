@@ -87,9 +87,14 @@ def _render_volumes(mode: str) -> list[str]:
     return volumes
 
 
-def _site_devices(unit: UnitContext) -> list[str]:
+def _site_devices(unit: UnitContext) -> list[dict[str, str]]:
     return sorted(
-        f"{path}:{path}" for path in unit.site.values() if path.startswith(DEVICE_PATH_PREFIX)
+        (
+            {"source": path, "target": path, "permissions": "rwm"}
+            for path in unit.site.values()
+            if path.startswith(DEVICE_PATH_PREFIX)
+        ),
+        key=lambda device: device["source"],
     )
 
 

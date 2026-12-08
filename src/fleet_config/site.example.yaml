@@ -5,7 +5,8 @@ station:
 terrascout1:
   foxglove_address: 192.0.2.2
   uplink_interface: tailscale0
-  motor_controller_serial_port: /dev/ttyUSB0
+  # Use the stable by-id path for the ESP32 native USB Serial/JTAG device.
+  motor_controller_serial_port: /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_YOUR-ID-if00
   gnss_stream: tcpcli://192.0.2.20:21000
   imu_aux_port: /dev/ttyACM0
   lidar_host_address: 192.0.2.30

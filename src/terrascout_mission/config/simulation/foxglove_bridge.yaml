@@ -83,6 +83,7 @@
     - ^/<robot_namespace>/tracked_objects$
 
     best_effort_qos_topic_whitelist:
+    - ^/<robot_namespace>/oakd/detections_image$
     - ^/<robot_namespace>/fixposition/odometry_enu$
     - ^/<robot_namespace>/fixposition/odometry_llh$
     - ^/<robot_namespace>/fixposition/odometry_smooth$

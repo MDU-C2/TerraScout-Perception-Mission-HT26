@@ -218,10 +218,10 @@ def distributed_simulation_boundary(
                     None,
                     None,
                 ),
-                # Annotated YOLO camera image produced by the Jetson
+                # JPEG-compressed YOLO visualization image produced by the Jetson
                 BoundaryEntry(
                     f"/{namespace}/oakd/detections_image",
-                    "sensor_msgs/msg/Image",
+                    "sensor_msgs/msg/CompressedImage",
                     None,
                     None,
                 ),
