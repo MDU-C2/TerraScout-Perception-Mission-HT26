@@ -120,8 +120,6 @@ class TestBasicValidity:
         mask = _filter_points(data, step, min_range_sq=0.0)
         assert mask.sum() == 0
 
-<<<<<<< HEAD
-=======
 
 def _filter_range_only(data, step, **kwargs):
     # Place the chassis exclusion box far away from the test points.
@@ -140,7 +138,6 @@ def _filter_range_only(data, step, **kwargs):
 
 
 
->>>>>>> c28bb88 (Adjust lidar filter, robot geometry, update tests)
 # ---------------------------------------------------------------------------
 # Blind-zone / minimum range tests
 # ---------------------------------------------------------------------------

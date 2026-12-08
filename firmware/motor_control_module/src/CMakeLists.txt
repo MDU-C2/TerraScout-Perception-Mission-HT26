@@ -17,12 +17,6 @@ else()
 endif()
 
 idf_component_register(SRCS ${app_sources}
-<<<<<<< HEAD
-    # Module headers live in their responsibility folders; shared config is at the root.
-    INCLUDE_DIRS "../include/drivers" "../include/protocols"
-                 "../include/control" "../include")
-=======
     INCLUDE_DIRS "../include" "../include/drivers"
                  "../include/protocols" "../include/control"
     REQUIRES esp_driver_usb_serial_jtag)
->>>>>>> c8439b5 (Edit ESP32 to communicate over USB interface instead of UART pins)

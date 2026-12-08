@@ -432,16 +432,8 @@ static int queue_read(void*q,void*v,unsigned) {
   }
   *static_cast<BatteryInput*>(v)=b;return 1;
  }
-<<<<<<< HEAD
- if(q==nuc_input_queue && scenario==3 && (tick<=20 || tick>=25)) {
-  // Arrange command age so the configured NUC timeout occurs at tick 24,
-  // matching the RC-loss scenario even when their timeout values differ.
-  const int64_t age = tick<=20 ? config::NUC_INPUT_TIMEOUT_US-200000 : 0;
-  *static_cast<NucInput*>(v)={500,0,test_now-age};return 1;
-=======
  if(q==nuc_input_queue && scenario==3 && (tick<=14 || tick>=25)) {
   *static_cast<NucInput*>(v)={500,0,test_now};return 1;
->>>>>>> c8439b5 (Edit ESP32 to communicate over USB interface instead of UART pins)
  }
  return 0;
 }

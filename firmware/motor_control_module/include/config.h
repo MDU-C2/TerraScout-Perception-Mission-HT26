@@ -50,11 +50,7 @@ inline constexpr uint8_t MOTOR_REAR_LEFT = 3;
 inline constexpr uint8_t MOTOR_REAR_RIGHT = 4;
 inline constexpr int     POLE_PAIRS = 21;
 inline constexpr int     GEAR_RATIO = 9;
-<<<<<<< HEAD
-inline constexpr double WHEEL_SEPARATION_M = 0.9;
-=======
 inline constexpr double WHEEL_SEPARATION_M = 0.815;
->>>>>>> c8439b5 (Edit ESP32 to communicate over USB interface instead of UART pins)
 inline constexpr double WHEEL_RADIUS_M = 0.175;
 // Manual wheel limit stays unchanged. Autonomous limits apply to the vehicle
 // centre before mixing; the output ceiling allows faster outside wheels.
