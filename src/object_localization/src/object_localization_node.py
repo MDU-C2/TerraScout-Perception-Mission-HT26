@@ -30,7 +30,7 @@ reportCroppedImages = False
 
 enemyClass = 'Ka-52 Enemy'
 
-camera_offset = np.array([0.36, 0.0, 0.55])
+camera_offset = np.array([0.35, 0.0, 0.55])
 camera_pitch = 0 # in degrees
 R_robot_camera = Rotation.from_euler('y', camera_pitch, degrees=True).as_matrix()
 

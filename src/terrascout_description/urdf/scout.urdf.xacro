@@ -229,7 +229,7 @@
   <joint name="oakd_joint" type="fixed">
     <parent link="base_link"/>
     <child link="oakd_link"/>
-    <origin xyz="0.36 0 0.55" rpy="0 0 0"/>
+    <origin xyz="0.35 0 0.55" rpy="0 0 0"/>
   </joint>
 
   <link name="oakd_link">
