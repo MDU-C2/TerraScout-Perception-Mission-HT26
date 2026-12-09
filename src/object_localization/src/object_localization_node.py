@@ -17,6 +17,9 @@ from image_geometry import PinholeCameraModel
 from scipy.spatial.transform import Rotation, Slerp
 from fleet_common.params import declare
 
+#STD TEST
+from geometry_msgs.msg import Point
+
 from simRealDepth import simRealDepth, removeBias
 
 from object_tracker import ObjectTracker
@@ -30,7 +33,7 @@ reportCroppedImages = False
 
 enemyClass = 'Ka-52 Enemy'
 
-camera_offset = np.array([0.36, 0.0, 0.55])
+camera_offset = np.array([0.35, 0.0, 0.55])
 camera_pitch = 0 # in degrees
 R_robot_camera = Rotation.from_euler('y', camera_pitch, degrees=True).as_matrix()
 
@@ -48,8 +51,12 @@ class EnemyReader(Node):
         self.mad_multiplier = 3.5
         self.min_depth_tolerance = 0.05
         self.min_valid_points = 10
-        
+    
         self.tracker = ObjectTracker()
+
+        #STD TEST
+        self.raw_pub = self.create_publisher(Point, 'raw_measurement', 10)
+
         self.odom_history = deque(maxlen=150)
         self.image_history = deque(maxlen=10)
         self.camera_model = None
@@ -102,7 +109,6 @@ class EnemyReader(Node):
             )
 
         self.sync.registerCallback(self.sensor_callback)
-        self.get_logger().info('Enemy reader started (KF + gated association)')
 
     @staticmethod
     def message_time(stamp):
@@ -317,6 +323,11 @@ class EnemyReader(Node):
 
         tracks = self.tracker.update(observations, timestamp, camera_position, R_world_camera)
 
+        #STD TEST
+        if self.tracker.raw_measurement is not None:
+            x, y, z = self.tracker.raw_measurement
+            self.raw_pub.publish(Point(x=float(x), y=float(y), z=float(z)))
+
         #For logging and ROS2 topic publishing
         confirmed_tracks = [
             track for track in tracks
@@ -327,7 +338,8 @@ class EnemyReader(Node):
         current_enemies = {
             int(track.id): (float(track.position[0]), float(track.position[1]))
             for track in confirmed_tracks
-        }      
+            if track.obj_class == enemyClass
+        }
 
         #Check if new enemies appeared or old enemies disappeared
         changed_ids = current_enemies.keys() != self.last_published_enemies.keys()

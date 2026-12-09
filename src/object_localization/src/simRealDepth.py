@@ -3,7 +3,9 @@
 
 import numpy as np
 
-# Parameters are taken from: https://github.com/luxonis/luxonis-isaac-sim/blob/main/README.md
+# Parameters are taken from: https://github.com/luxonis/luxonis-isaac-sim/blob/main/README.md 
+# section 5.1 and under: Depth Sensor Simulation Parameters
+
 noiseMean = 0.25
 noiseSigma = 0.2
 

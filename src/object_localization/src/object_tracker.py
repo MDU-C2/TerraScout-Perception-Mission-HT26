@@ -173,6 +173,9 @@ class ObjectTracker:
 
     def update(self, observations, timestamp, camera_position, R_world_robot):
 
+        #STD TEST
+        self.raw_measurement = None
+
         observations = self._normalise_observations(observations)   #Remove invalid observations
         timestamp = float(timestamp)
 
@@ -206,9 +209,24 @@ class ObjectTracker:
             cost[n_tracks:, n_obs:] = 0.0 
 
             #Make lists of optimal matches
+
+            lowest_enemy_id = min((t.id for t in self.tracks if t.obj_class == 'Ka-52 Enemy'),default=None)
+
             rows, cols = linear_sum_assignment(cost)
+
+            #STD TEST
+            lowest_enemy_id = min(
+                (t.id for t in self.tracks if t.obj_class == 'Ka-52 Enemy'),
+                default=None
+            )
+
             for row, col in zip(rows, cols):
                 if row < n_tracks and col < n_obs and cost[row, col] < impossible:
+
+                    #STD TEST
+                    if self.tracks[row].id == lowest_enemy_id:
+                        self.raw_measurement = observations[col]['position'].copy()
+
                     self.tracks[row].update(observations[col], timestamp)
                     matched_tracks.add(row)
                     matched_obs.add(col)
