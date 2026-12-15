@@ -1,0 +1,149 @@
+<?xml version="1.0" ?>
+<sdf version="1.7">
+  <world name="@WORLD_NAME@">
+    <physics name="dart" type="dart">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"/>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"/>
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <world_frame_orientation>ENU</world_frame_orientation>
+      <latitude_deg>@DATUM_LAT@</latitude_deg>
+      <longitude_deg>@DATUM_LON@</longitude_deg>
+      <elevation>@ELEVATION@</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
+    <scene>
+      <shadows>1</shadows>
+      <grid>false</grid>
+      <ambient>0.3 0.35 0.3 1</ambient>
+      <background>0.5 0.6 0.7 1</background>
+      <sky></sky>
+    </scene>
+
+    <light name="sun" type="directional">
+      <pose>0 0 10 0 0 0</pose>
+      <cast_shadows>1</cast_shadows>
+      <intensity>1.0</intensity>
+      <direction>-0.3 0.2 -0.9</direction>
+      <diffuse>1.0 0.95 0.85 1</diffuse>
+      <specular>0.4 0.4 0.35 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+    </light>
+
+    <model name="ground_plane">
+    <static>true</static>
+    <pose>0 0 0 0 0 0</pose>
+    <link name="link">
+      <collision name="collision">
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>110 110</size>
+          </plane>
+        </geometry>
+      </collision>
+    
+      <visual name="visual">
+        <geometry>
+          <plane>
+            <normal>0 0 1</normal>
+            <size>110 110</size>
+          </plane>
+        </geometry>
+        <material>
+          <ambient>0.02 0.05 0.02 1</ambient>
+          <diffuse>0.03 0.08 0.03 1</diffuse>
+          <specular>0.01 0.01 0.01 1</specular>
+        </material>
+      </visual>
+    </link>
+    </model>
+
+    #x, y, z, 0, 0, z
+    <model name="forest_trees">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+
+      #Surround with trees
+      <include><name>pine_c07</name><uri>model://pine_tree_small</uri><pose>1.000000 -11.000000 1.500951 0 0 0.000000</pose></include>
+      <include><name>pine_c12</name><uri>model://pine_tree_small</uri><pose>-12.000000 -6.000000 1.946101 0 0 0.000000</pose></include>
+
+      #See cluster three tiems
+     <include><name>ka52_enemy_1</name><uri>model://ka52_enemy</uri><pose>4.5 10 0 0 0 -1.57</pose></include>
+
+     <include><name>ka52_enemy_2</name><uri>model://ka52_enemy</uri><pose>5.5 11 0 0 0 -1.57</pose></include>
+     <include><name>ka52_enemy_3</name><uri>model://ka52_enemy</uri><pose>3.5 9 0 0 0 -1.57</pose></include>
+     <include><name>ka52_enemy_4</name><uri>model://ka52_enemy</uri><pose>6 10 0 0 0 -1.57</pose></include>
+     <include><name>ka52_enemy_5</name><uri>model://ka52_enemy</uri><pose>5 12 0 0 0 -1.57</pose></include>
+     <include><name>ka52_enemy_6</name><uri>model://ka52_enemy</uri><pose>4 8 0 0 0 -1.57</pose></include>
+
+
+    </model>
+
+
+     #Walls
+    <model name="wall_1">
+      <static>true</static>
+      <pose>2.5 2 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>2.5 0.2 3</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>2.5 0.2 3</size>
+            </box>
+          </geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_2">
+      <static>true</static>
+      <pose>6.5 2 1.5 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>2.5 0.2 3</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>2.5 0.2 3</size>
+            </box>
+          </geometry>
+          <material><ambient>1 0 0 1</ambient><diffuse>1 0 0 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>
