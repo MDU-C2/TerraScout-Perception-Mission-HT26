@@ -30,7 +30,7 @@ from object_tracker import ObjectTracker
 #This toggles if we use noise or not for the oak-D distance and odometry data
 #And it is specifically for noise generated in THIS file
 ownOdomNoise = False
-ownPointCloudNoise = True
+ownPointCloudNoise = False
 
 reportCroppedImages = True
 
