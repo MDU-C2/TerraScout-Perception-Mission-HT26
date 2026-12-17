@@ -97,6 +97,10 @@
      <include><name>ka52_enemy_6</name><uri>model://ka52_enemy</uri><pose>4 8 0 0 0 -1.57</pose></include>
 
 
+      #MAD angle test
+      <!-- <include><name>ka52_enemy_7</name><uri>model://ka52_enemy</uri><pose>4 0 0 0 0 2.356194</pose></include> -->
+
+
     </model>
 
 

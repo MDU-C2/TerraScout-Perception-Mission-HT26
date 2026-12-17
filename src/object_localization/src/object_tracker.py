@@ -120,10 +120,8 @@ class ObjectTracker:
         self.next_id = 1
 
         self.min_observations = 10
-        self.max_association_distance = 2.0
         self.confirmation_score = 4
         self.max_expected_misses = 4
-        self.min_miss_interval = 1.0
 
         self.chi2_gate_3d = 7.815   # 95% chi-square, 3 degrees of freedom
         self.new_track_cost = 7.815
@@ -155,9 +153,12 @@ class ObjectTracker:
 
         #Is the eucledian distance too long?
         delta = obs['position'] - track.position
+
+        '''
         distance = float(np.linalg.norm(delta))
         if distance > self.max_association_distance:
             return None
+        '''
 
         #Mahalanobis squared is d2
         S = track.covariance + obs['covariance']
@@ -173,8 +174,10 @@ class ObjectTracker:
 
     def update(self, observations, timestamp, camera_position, R_world_robot):
 
+        '''
         #STD TEST
         self.raw_measurement = None
+        '''
 
         observations = self._normalise_observations(observations)   #Remove invalid observations
         timestamp = float(timestamp)
@@ -214,18 +217,22 @@ class ObjectTracker:
 
             rows, cols = linear_sum_assignment(cost)
 
+            '''
             #STD TEST
             lowest_enemy_id = min(
                 (t.id for t in self.tracks if t.obj_class == 'Ka-52 Enemy'),
                 default=None
             )
+            '''
 
             for row, col in zip(rows, cols):
                 if row < n_tracks and col < n_obs and cost[row, col] < impossible:
 
+                    '''
                     #STD TEST
                     if self.tracks[row].id == lowest_enemy_id:
                         self.raw_measurement = observations[col]['position'].copy()
+                    '''
 
                     self.tracks[row].update(observations[col], timestamp)
                     matched_tracks.add(row)
@@ -239,8 +246,9 @@ class ObjectTracker:
             #If an object wasn't seen and should have been seen
             #and missed a dealine for having been seen
             #Consider it a missed detection
-            if (isVisible(track.position, camera_position, R_world_robot)
-                    and timestamp - track.last_visibility_check >= self.min_miss_interval):
+            #if (isVisible(track.position, camera_position, R_world_robot)
+            #        and timestamp - track.last_visibility_check >= self.min_miss_interval):
+            if (isVisible(track.position, camera_position, R_world_robot)):
                 track.missed_expected_detection(timestamp)
 
         #Delete tentative tracks that have too many missing detections
