@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""YOLO + organized depth -> ENU static-object tracks with visibility evidence."""
 
 from collections import deque
 from fleet_interfaces.msg import Enemy, EnemyArray, TrackedObject, TrackedObjectArray
@@ -17,33 +16,26 @@ from image_geometry import PinholeCameraModel
 from scipy.spatial.transform import Rotation, Slerp
 from fleet_common.params import declare
 
-#STD TEST
-from geometry_msgs.msg import Point
-
-#MAD TEST
-from std_msgs.msg import Float64
-
-from simRealDepth import simRealDepth, removeBias
+from camera_model import simRealDepth, removeBias
 
 from object_tracker import ObjectTracker
 
-#This toggles if we use noise or not for the oak-D distance and odometry data
-#And it is specifically for noise generated in THIS file
+#These decide if we simulate our own noise or not
 ownOdomNoise = False
-ownPointCloudNoise = False
+ownPointCloudNoise = True
 
-reportCroppedImages = True
+#If true, cropped images of the confirmed objects will be published
+reportCroppedImages = False
 
+#Set which object to avoid
 enemyClass = 'Ka-52 Enemy'
 
-camera_offset = np.array([0.35, 0.0, 0.55])
+camera_offset = np.array([0.35, 0.0, 0.55]) #xyz, meters
 camera_pitch = 0 # in degrees
 R_robot_camera = Rotation.from_euler('y', camera_pitch, degrees=True).as_matrix()
 
 maxOdomAge = 0.05
 minPublishRange = 1
-
-#TODO, generate our own YOLO noise, misses and false positives?
 
 class EnemyReader(Node):
     def __init__(self):
@@ -56,14 +48,6 @@ class EnemyReader(Node):
         self.min_valid_points = 10
     
         self.tracker = ObjectTracker()
-
-        '''
-        #STD TEST
-        self.raw_pub = self.create_publisher(Point, 'raw_measurement', 10)
-
-        #MAD TEST
-        self.mad_pub = self.create_publisher(Float64, 'MAD', 10)
-        '''
 
         self.odom_history = deque(maxlen=150)
         self.image_history = deque(maxlen=10)
@@ -89,13 +73,15 @@ class EnemyReader(Node):
             'tracked_objects',
             10
         )
+
         self.cloud_sub = Subscriber(
             self, PointCloud2, 'oakd/points',
             qos_profile=qos_profile_sensor_data,
         )
 
+        #slop 0.1 means that they can be at most 0.1 seconds away from eachother
         self.sync = ApproximateTimeSynchronizer(
-            [self.detection_sub, self.cloud_sub], queue_size=10, slop=0.1, #slop 0.1 means that they can be at most 0.1 seconds away from eachother
+            [self.detection_sub, self.cloud_sub], queue_size=10, slop=0.1,
         )
 
         self.odom_sub = self.create_subscription(
@@ -135,6 +121,7 @@ class EnemyReader(Node):
         if not np.isfinite(quaternion).all() or np.linalg.norm(quaternion) < 0.5:
             return
 
+        #This exact odometry noise model has no real motivation.
         if ownOdomNoise:
             position += np.random.normal(0.0, 0.05, size=3)
 
@@ -209,11 +196,6 @@ class EnemyReader(Node):
         median_depth = np.median(depths)
         mad = np.median(np.abs(depths - median_depth))
 
-        '''
-        #MAD TEST
-        self.mad_pub.publish(Float64(data=float(mad)))
-        '''
-
         tolerance = max(self.mad_multiplier * mad, self.min_depth_tolerance)
         filtered = valid[np.abs(depths - median_depth) <= tolerance]
 
@@ -245,10 +227,9 @@ class EnemyReader(Node):
         ).reshape(cloud_msg.height, cloud_msg.width, 3)
 
 
+        #Different coordniate systems used physically and in simulation.
+        #Physical tests did not seem to follow the model removeBias assumes.
         if self.physical_oakd_optical_frame:
-            # ROS optical coordinates (right, down, forward)
-            # Convert to (forward, left, up).
-            # Assumes the physical camera faces forward.
             points = np.stack(
                 (
                     points[:, :, 2],
@@ -259,10 +240,8 @@ class EnemyReader(Node):
             )
 
         else:
-            # Preserve the existing simulation behavior.
             if ownPointCloudNoise:
                 points = simRealDepth(points)
-
             points = removeBias(points)
 
         #get image seen by YOLO
@@ -336,13 +315,6 @@ class EnemyReader(Node):
         R_world_camera = R_world_robot @ R_robot_camera
 
         tracks = self.tracker.update(observations, timestamp, camera_position, R_world_camera)
-
-        '''
-        #STD TEST
-        if self.tracker.raw_measurement is not None:
-            x, y, z = self.tracker.raw_measurement
-            self.raw_pub.publish(Point(x=float(x), y=float(y), z=float(z)))
-        '''
 
         #For logging and ROS2 topic publishing
         confirmed_tracks = [

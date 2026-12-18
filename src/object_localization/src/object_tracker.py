@@ -3,7 +3,7 @@
 import numpy as np
 from filterpy.kalman import KalmanFilter
 from scipy.optimize import linear_sum_assignment
-from simRealDepth import isVisible
+from camera_model import isVisible
 
 #Update(), at the bottom of the file is the only function called from the outside
 
@@ -17,14 +17,15 @@ class ObjectTrack:
         self.observations = 1
         self.last_seen = float(timestamp)
         self.last_predicted = float(timestamp)
-        self.min_observations = tracker.min_observations
+
+        self.min_observations = 10
+        self.confirmation_score = 4
+
         self.process_std_per_sqrt_second = tracker.process_std_per_sqrt_second
         self.existence_score = float(np.clip(observation.get('yolo_confidence', 1.0), 0.0, 1.0))
-        self.confirmation_score = tracker.confirmation_score
+        
         self.confirmed = False
         self.expected_misses = 0
-        self.last_visibility_check = float(timestamp)
-
         self.image = None
 
         #Kalman Parameters
@@ -67,12 +68,10 @@ class ObjectTrack:
         #Update variables used to determine if object exists
         self.observations += 1
         self.last_seen = float(timestamp)
-        self.last_visibility_check = float(timestamp)
         self.expected_misses = 0
         confidence = float(np.clip(observation.get('yolo_confidence', 1.0), 0.0, 1.0))
         self.existence_score = min(12.0, self.existence_score + confidence)
 
-        #TODO, image == None is dealt with in self.save image, but then we get no image since it is only called once per track
         if (self.observations >= self.min_observations and self.existence_score >= self.confirmation_score):
             if self.confirmed == False:
                 self.save_image(observation)
@@ -80,7 +79,6 @@ class ObjectTrack:
 
     #Called when we SHOULD have seen something but didn't
     def missed_expected_detection(self, timestamp):
-        self.last_visibility_check = float(timestamp) #Used to determine if this function should be called
         self.expected_misses += 1
         self.existence_score = max(-12.0, self.existence_score - 1.0)
 
@@ -119,8 +117,6 @@ class ObjectTracker:
         self.tracks = []
         self.next_id = 1
 
-        self.min_observations = 10
-        self.confirmation_score = 4
         self.max_expected_misses = 4
 
         self.chi2_gate_3d = 7.815   # 95% chi-square, 3 degrees of freedom
@@ -154,12 +150,6 @@ class ObjectTracker:
         #Is the eucledian distance too long?
         delta = obs['position'] - track.position
 
-        '''
-        distance = float(np.linalg.norm(delta))
-        if distance > self.max_association_distance:
-            return None
-        '''
-
         #Mahalanobis squared is d2
         S = track.covariance + obs['covariance']
         try:
@@ -173,11 +163,6 @@ class ObjectTracker:
         return cost
 
     def update(self, observations, timestamp, camera_position, R_world_robot):
-
-        '''
-        #STD TEST
-        self.raw_measurement = None
-        '''
 
         observations = self._normalise_observations(observations)   #Remove invalid observations
         timestamp = float(timestamp)
@@ -212,27 +197,11 @@ class ObjectTracker:
             cost[n_tracks:, n_obs:] = 0.0 
 
             #Make lists of optimal matches
-
-            lowest_enemy_id = min((t.id for t in self.tracks if t.obj_class == 'Ka-52 Enemy'),default=None)
-
             rows, cols = linear_sum_assignment(cost)
 
-            '''
-            #STD TEST
-            lowest_enemy_id = min(
-                (t.id for t in self.tracks if t.obj_class == 'Ka-52 Enemy'),
-                default=None
-            )
-            '''
-
+            #Kalman update
             for row, col in zip(rows, cols):
                 if row < n_tracks and col < n_obs and cost[row, col] < impossible:
-
-                    '''
-                    #STD TEST
-                    if self.tracks[row].id == lowest_enemy_id:
-                        self.raw_measurement = observations[col]['position'].copy()
-                    '''
 
                     self.tracks[row].update(observations[col], timestamp)
                     matched_tracks.add(row)
@@ -244,10 +213,7 @@ class ObjectTracker:
                 continue
 
             #If an object wasn't seen and should have been seen
-            #and missed a dealine for having been seen
             #Consider it a missed detection
-            #if (isVisible(track.position, camera_position, R_world_robot)
-            #        and timestamp - track.last_visibility_check >= self.min_miss_interval):
             if (isVisible(track.position, camera_position, R_world_robot)):
                 track.missed_expected_detection(timestamp)
 
