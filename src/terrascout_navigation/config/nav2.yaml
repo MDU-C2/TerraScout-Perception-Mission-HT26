@@ -24,7 +24,7 @@
       PolygonSlow30:
         action_type: slowdown
         enabled: true
-        points: '[[1.50, 0.785], [1.50, -0.785], [-0.90, -0.785], [-0.90, 0.785]]'
+        points: '[[1.0, 0.70], [1.0, -0.70], [-0.90, -0.70], [-0.90, 0.70]]'
         polygon_pub_topic: polygon_slow30
         slowdown_ratio: 0.7
         min_points: 10
@@ -35,7 +35,7 @@
       PolygonSlow60:
         action_type: slowdown
         enabled: true
-        points: '[[0.85, 0.585], [0.85, -0.585], [-0.60, -0.585], [-0.60, 0.585]]'
+        points: '[[0.80, 0.585], [0.80, -0.585], [-0.70, -0.585], [-0.70, 0.585]]'
         polygon_pub_topic: polygon_slow60
         slowdown_ratio: 0.4
         min_points: 10
@@ -46,7 +46,7 @@
       PolygonSlow80:
         action_type: slowdown
         enabled: true
-        points: '[[0.51, 0.525], [0.51, -0.525], [-0.51, -0.525], [-0.51, 0.525]]'
+        points: '[[0.60, 0.525], [0.60, -0.525], [-0.60, -0.525], [-0.60, 0.525]]'
         polygon_pub_topic: polygon_slow80
         slowdown_ratio: 0.2
         min_points: 10
@@ -60,7 +60,7 @@
       - pointcloud
       pointcloud:
         # Match the segmentation obstacle band relative to base_footprint.
-        max_height: 0.95
+        max_height: 0.9
         min_height: 0.3
         # Simulation logs show point-cloud timestamp gaps of 0.30–0.47 s;
         # tolerate brief jitter but still stop if the source is stale >0.6 s.
@@ -124,8 +124,8 @@
         # Permit slow reverse maneuvers when forward-only tracking is blocked.
         vx_min: -0.25
         vy_std: 0.0
-        vx_std: 0.3
-        wz_max: 1.0
+        vx_std: 0.4 # was 0.3
+        wz_max: 1.2 # was 1.0
 
       angular_dist_threshold: 1.0
       forward_sampling_distance: 0.8
@@ -225,7 +225,7 @@
             observation_persistence: 0.0
             filter: voxel
             # Match local filtering to suppress low-density stray returns.
-            voxel_min_points: 2
+            voxel_min_points: 4 # was 2
             clear_after_reading: true
           obstacle_clear:
             enabled: true
@@ -331,7 +331,7 @@
             observation_persistence: 0.0
             filter: voxel
             # Match global filtering while rejecting only isolated returns.
-            voxel_min_points: 2
+            voxel_min_points: 4 # was 2
             clear_after_reading: true
           obstacle_clear:
             enabled: true

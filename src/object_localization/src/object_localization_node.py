@@ -17,6 +17,12 @@ from image_geometry import PinholeCameraModel
 from scipy.spatial.transform import Rotation, Slerp
 from fleet_common.params import declare
 
+#STD TEST
+from geometry_msgs.msg import Point
+
+#MAD TEST
+from std_msgs.msg import Float64
+
 from simRealDepth import simRealDepth, removeBias
 
 from object_tracker import ObjectTracker
@@ -24,9 +30,9 @@ from object_tracker import ObjectTracker
 #This toggles if we use noise or not for the oak-D distance and odometry data
 #And it is specifically for noise generated in THIS file
 ownOdomNoise = False
-ownPointCloudNoise = True
+ownPointCloudNoise = False
 
-reportCroppedImages = False
+reportCroppedImages = True
 
 enemyClass = 'Ka-52 Enemy'
 
@@ -45,11 +51,20 @@ class EnemyReader(Node):
         self.physical_oakd_optical_frame = declare(self,'physical_oakd_optical_frame',rclpy.Parameter.Type.BOOL,'Convert physical OAK-D optical coordinates to robot forward-left-up coordinates',default=False,)
 
         #Patameters:
-        self.mad_multiplier = 3.5
-        self.min_depth_tolerance = 0.05
+        self.mad_multiplier = 1.5
+        self.min_depth_tolerance = 0.05 #TODO, remove
         self.min_valid_points = 10
-        
+    
         self.tracker = ObjectTracker()
+
+        '''
+        #STD TEST
+        self.raw_pub = self.create_publisher(Point, 'raw_measurement', 10)
+
+        #MAD TEST
+        self.mad_pub = self.create_publisher(Float64, 'MAD', 10)
+        '''
+
         self.odom_history = deque(maxlen=150)
         self.image_history = deque(maxlen=10)
         self.camera_model = None
@@ -102,7 +117,6 @@ class EnemyReader(Node):
             )
 
         self.sync.registerCallback(self.sensor_callback)
-        self.get_logger().info('Enemy reader started (KF + gated association)')
 
     @staticmethod
     def message_time(stamp):
@@ -194,6 +208,12 @@ class EnemyReader(Node):
         #Get MAD, get tolerace, then filter
         median_depth = np.median(depths)
         mad = np.median(np.abs(depths - median_depth))
+
+        '''
+        #MAD TEST
+        self.mad_pub.publish(Float64(data=float(mad)))
+        '''
+
         tolerance = max(self.mad_multiplier * mad, self.min_depth_tolerance)
         filtered = valid[np.abs(depths - median_depth) <= tolerance]
 
@@ -317,6 +337,13 @@ class EnemyReader(Node):
 
         tracks = self.tracker.update(observations, timestamp, camera_position, R_world_camera)
 
+        '''
+        #STD TEST
+        if self.tracker.raw_measurement is not None:
+            x, y, z = self.tracker.raw_measurement
+            self.raw_pub.publish(Point(x=float(x), y=float(y), z=float(z)))
+        '''
+
         #For logging and ROS2 topic publishing
         confirmed_tracks = [
             track for track in tracks
@@ -327,7 +354,8 @@ class EnemyReader(Node):
         current_enemies = {
             int(track.id): (float(track.position[0]), float(track.position[1]))
             for track in confirmed_tracks
-        }      
+            if track.obj_class == enemyClass
+        }
 
         #Check if new enemies appeared or old enemies disappeared
         changed_ids = current_enemies.keys() != self.last_published_enemies.keys()
@@ -342,13 +370,6 @@ class EnemyReader(Node):
         )
 
         if changed_ids or changed_positions:
-            self.get_logger().info(
-                f'Observations={len(observations)}, '
-                f'Tracks={len(tracks)}, '
-                f'Enemies={len(current_enemies)}, '
-                f'Changed IDs={changed_ids}, '
-                f'Changed positions={changed_positions}'
-            )
 
             #Publish to Navigation
             enemies_msg = EnemyArray()

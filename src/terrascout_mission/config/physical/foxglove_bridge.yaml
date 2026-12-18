@@ -34,7 +34,7 @@
     # - ^/<robot_namespace>/oakd/detections_2d$
     - ^/<robot_namespace>/oakd/detections_image$
     - ^/<robot_namespace>/global_costmap/costmap$
-    - ^/<robot_namespace>/goal_pose$
+    - ^/<robot_namespace>/mission_waypoint_pose$
     - ^/<robot_namespace>/ground_points$
     - ^/<robot_namespace>/imu$
     - ^/<robot_namespace>/initialpose$
@@ -50,7 +50,8 @@
     - ^/<robot_namespace>/microstrain/imu/mag$
     - ^/<robot_namespace>/navsat$
     - ^/<robot_namespace>/obstacle_points$
-    # - ^/<robot_namespace>/keepout_obstacle_points$
+    - ^/<robot_namespace>/keepout_obstacle_points
+    - ^/<robot_namespace>/keepout_zones_geo$s$
     - ^/<robot_namespace>/keepout_zone_marker$
     - ^/<robot_namespace>/mission_waypoint_markers$
     - ^/<robot_namespace>/enemies$
@@ -74,6 +75,9 @@
     # - ^/<robot_namespace>/front_depth/camera_info$
     # - ^/<robot_namespace>/front_depth/image$
     # - ^/<robot_namespace>/front_depth/points$
+    - ^/<robot_namespace>/unit/health$
+    - ^/<robot_namespace>/unit/wheel_status$
+    - ^/<robot_namespace>/motor_status$
     best_effort_qos_topic_whitelist:
     - ^/<robot_namespace>/oakd/detections_image$
     - ^/<robot_namespace>/fixposition/odometry_enu$
@@ -92,7 +96,7 @@
     - ^/<robot_namespace>/microstrain/imu/mag$
     - ^/<robot_namespace>/navsat$
     - ^/<robot_namespace>/obstacle_points$
-    # - ^/<robot_namespace>/keepout_obstacle_points$
+    - ^/<robot_namespace>/keepout_obstacle_points$
     - ^/<robot_namespace>/keepout_zone_marker$
     # - ^/<robot_namespace>/raw_points$
     # - ^/<robot_namespace>/front_depth/image$
@@ -103,6 +107,7 @@
     - ^/<robot_namespace>/estop$
     - ^/<robot_namespace>/goal_pose$
     - ^/<robot_namespace>/initialpose$
+    - ^/<robot_namespace>/mission_waypoint_pose$
     service_whitelist:
     - ^/<robot_namespace>/resume_autonomy$
     - ^/<robot_namespace>/mission_waypoints/(clear|send_ordered|send_unordered)$

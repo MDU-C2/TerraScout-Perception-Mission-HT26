@@ -89,6 +89,7 @@ MAP_YAW_OFFSET_DEG = 0.0
 LOCALIZATION_MAX_HORIZONTAL_STD_M = 5.0
 FRAME_LIDAR = "lidar_link"
 FRAME_CAMERA = "fp_cam_link"
+INDOOR_TEST_MODE = False
 
 POSITION_TOPIC = "fixposition/odometry_llh"
 DATUM_TOPIC = "fixposition/datum"
@@ -529,6 +530,31 @@ def fast_lio_odom_preview(unit: UnitContext) -> Process:
             else NodeProbe(f"/{unit.namespace}/{process_name}")
         ),
         output="log",
+    )
+
+
+def indoor_map_to_odom(unit: UnitContext) -> Process:
+    return node(
+        "indoor_map_to_odom",
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        node_name="indoor_map_to_odom",
+        namespace=unit.namespace,
+        args=(
+            "--x", "0",
+            "--y", "0",
+            "--z", "0",
+            "--roll", "0",
+            "--pitch", "0",
+            "--yaw", "0",
+            "--frame-id", "map",
+            "--child-frame-id", "odom",
+        ),
+        remaps=TF_REMAPS,
+        after=(FAST_LIO,),
+        ready=NodeProbe(
+            f"/{unit.namespace}/indoor_map_to_odom"
+        ),
     )
 
 
@@ -978,12 +1004,27 @@ def processes(unit: UnitContext) -> list[Process]:
         navigation_after = [process.name for process in localization] + [
             "gz_bridge", FAST_LIO, "fast_lio_odom_adapter"
         ]
+
     elif unit.deployment == "physical-jetson-nuc":
         adapter = fast_lio_odom_preview(unit)
-        alignment = gnss_alignment_shadow(unit)
 
         entries.append(fast_lio_physical(unit))
         entries.append(adapter)
+
+        if (
+            INDOOR_TEST_MODE
+            and unit.resolved_robot().features.experimental_localization_handover
+        ):
+            alignment = indoor_map_to_odom(unit)
+
+            # Do not require a GNSS position before starting Nav2.
+            navigation_after = [
+                name for name in navigation_after
+                if name != "gnss"
+            ]
+        else:
+            alignment = gnss_alignment_shadow(unit)
+
         entries.append(alignment)
 
         if unit.resolved_robot().features.experimental_localization_handover:

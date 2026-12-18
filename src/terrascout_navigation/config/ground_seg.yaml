@@ -5,15 +5,15 @@
     robot_frame: base_footprint
     lidar_to_ground: -0.81
     transform_tolerance: 0.3
-    cellSizeX: 1.0
-    cellSizeY: 1.0
+    cellSizeX: 0.75 # was 1.0
+    cellSizeY: 0.75 # was 1.0
     cellSizeZ: 10.0
     cellSizeZPhase2: 0.2
-    slopeThresholdDegrees: 40.0
+    slopeThresholdDegrees: 45.0
     # Retain the baseline plane-fit tolerance so low root/terrain returns can
     # remain ground; obstacle_min_height separately filters the published cloud.
-    groundInlierThreshold: 0.07
-    maxGroundHeightDeviation: 0.10
+    groundInlierThreshold: 0.12 # was 0.07
+    maxGroundHeightDeviation: 0.14 # was 0.10
 
     centroidSearchRadius: 5.0
     maxX: 25.0
@@ -25,7 +25,7 @@
     # Crop only published obstacle returns relative to base_footprint. raw_points
     # remains unmodified so Nav2 can still raytrace/clear the wider cloud.
     obstacle_min_height: 0.3
-    obstacle_max_height: 1.5
+    obstacle_max_height: 0.9
     downsample: false
     downsample_resolution: 0.08
     show_benchmark: false
